@@ -14,6 +14,24 @@ local function L()
                HardcoreCongratsLocalization["enUS"] or {}
 end
 
+-- The level 60 announcement in the game's own words, whatever its language.
+-- alert stands in on a client without it (Forever up to 1.60.1)
+local announcement = BROADCAST_LEVELUP or L().alert
+-- Korean puts two particles after the name, |1A;B;, and shows only one of them
+local namePatterns = {}
+for i, particle in ipairs({"%0", "%1", "%2"}) do
+    local text = announcement:gsub("|1(.-);(.-);", particle):format("\1", 60)
+    namePatterns[i] = text:gsub("%p", "%%%0"):gsub("\1", "(.-)")
+end
+
+-- The player named in a level 60 announcement, nil for any other message
+local function findPlayer(msg)
+    for _, pattern in ipairs(namePatterns) do
+        local name = msg:match(pattern)
+        if name and name ~= "" then return name end
+    end
+end
+
 local messageTypeEnum = {}
 messageTypeEnum.SELECTED = 1
 messageTypeEnum.RANDOM = 2
@@ -38,15 +56,8 @@ end
 -- (see loadSavedSettings)
 resetDB()
 
--- Start of debug function
-local function isDebug()
-    local btn = _G["HardcoreCongratsDebugButton"]
-    return btn ~= nil and btn:IsVisible()
-end
-
 local button
 local pendingPlayers = {} -- Store players that will be congratulated
-local lastPlayer -- This variable will store the name of the last player to reach level 60
 local playerNameLabel
 
 local function registerOptionsPanel(panel)
@@ -54,7 +65,6 @@ local function registerOptionsPanel(panel)
         Settings.RegisterAddOnCategory then
         local category = Settings.RegisterCanvasLayoutCategory(panel,
                                                                "HardcoreCongrats")
-        category.ID = "HardcoreCongrats"
         Settings.RegisterAddOnCategory(category)
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
@@ -144,10 +154,10 @@ randomCheckbox:SetPoint("TOPLEFT", randomTitle, "BOTTOMLEFT", 0, -10)
 randomCheckbox.tooltip =
     L()["Randomly pick a message"] or
         "Randomly pick a message"
-getglobal(randomCheckbox:GetName() .. 'Text'):SetText(
+_G[randomCheckbox:GetName() .. 'Text']:SetText(
     L()["Random"] or "Random")
-getglobal(randomCheckbox:GetName() .. 'Text'):SetPoint("LEFT", randomCheckbox,
-                                                       "RIGHT", 5, 0)
+_G[randomCheckbox:GetName() .. 'Text']:SetPoint("LEFT", randomCheckbox,
+                                                "RIGHT", 5, 0)
 
 local customizeTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 customizeTitle:SetPoint("TOPLEFT", randomCheckbox, "BOTTOMLEFT", 0, -20)
@@ -187,12 +197,12 @@ local openWhisperCheckbox = CreateFrame("CheckButton",
                                         panel, "ChatConfigCheckButtonTemplate")
 openWhisperCheckbox:SetPoint("TOPLEFT", customMessageCheckbox, "BOTTOMLEFT", 0,
                              0)
-getglobal(openWhisperCheckbox:GetName() .. 'Text'):SetText(
+_G[openWhisperCheckbox:GetName() .. 'Text']:SetText(
     L()["Open whisper"] or
         "Whisper to player (nothing is sent)")
-getglobal(openWhisperCheckbox:GetName() .. 'Text'):SetPoint("LEFT",
-                                                            openWhisperCheckbox,
-                                                            "RIGHT", 5, 0)
+_G[openWhisperCheckbox:GetName() .. 'Text']:SetPoint("LEFT",
+                                                     openWhisperCheckbox,
+                                                     "RIGHT", 5, 0)
 
 local rememberTimeTitle = panel:CreateFontString(nil, "ARTWORK",
                                                  "GameFontNormal")
@@ -258,7 +268,7 @@ localizationNoteLabel:SetJustifyH("LEFT") -- Align text to the left
 localizationNoteLabel:SetPoint("TOPLEFT", localeOutput, "BOTTOMLEFT", 0, -20)
 localizationNoteLabel:SetText(
     L()["Localization Note"] or
-        "Copy/paste this to create the localization file in your own language since Blizzard sometimes uses special characters such as non-breakable spaces. Then replace the character's name with (.-).")
+        "Copy/paste this to create the localization file in your own language since Blizzard sometimes uses special characters such as non-breakable spaces. Then replace the character's name with %s and 60 with %d.")
 
 -- Create a frame to group the button and the player name label
 local dragFrame = CreateFrame("Frame", "HardcoreCongratsDragFrame", UIParent)
@@ -283,6 +293,9 @@ dragFrame:SetScript("OnMouseUp", function(self)
     local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
     HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
 end)
+
+-- The wait can end while the button is being moved
+dragFrame:SetScript("OnHide", dragFrame:GetScript("OnMouseUp"))
 
 dragFrame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
@@ -361,8 +374,7 @@ end
 
 local function updateButtonAndNameLabelVisibility()
     if #pendingPlayers > 0 then
-        lastPlayer = pendingPlayers[#pendingPlayers].name
-        playerNameLabel:SetText(lastPlayer)
+        playerNameLabel:SetText(pendingPlayers[#pendingPlayers].name)
         dragFrame:Show()
 
         -- Check if we've shown the instruction before
@@ -377,46 +389,84 @@ local function updateButtonAndNameLabelVisibility()
     end
 end
 
-local function prunePendingPlayers()
-    local currentTime = time()
-    for i = #pendingPlayers, 1, -1 do -- Looping backwards to safely remove elements
-        local playerInfo = pendingPlayers[i]
-        if currentTime - playerInfo.timestamp >
-            HardcoreCongratsDB.memoryDuration then
-            table.remove(pendingPlayers, i)
-        end
+-- False when nothing could go out; the chat then says why
+local function sendCongratulation(player)
+    if C_ChatInfo.InChatMessagingLockdown() then
+        DEFAULT_CHAT_FRAME:AddMessage(
+            L()["Chat locked"] or
+                "Nothing sent: the game blocks the messages of addons here.")
+        return false
     end
-end
 
-local function sendCongratulation(playerName)
-    if HardcoreCongratsDB.messageType ~= messageTypeEnum.WHISPER then
-        local message = getCongratsMessage()
-        SendChatMessage(message, "WHISPER", nil, playerName)
-        if isDebug() then
-            DEFAULT_CHAT_FRAME:AddMessage(
-                string.format(L()["Message sent"] or "Message sent: %s", message))
-        end
+    if HardcoreCongratsDB.messageType == messageTypeEnum.WHISPER then
+        ChatFrameUtil.SendTell(player.name)
+        return true
+    end
+
+    local message = getCongratsMessage()
+    -- 255 bytes is also the limit of the game's own chat box
+    if not message:find("%S") or message == L()["Custom message"] or
+        #message > 255 then
+        DEFAULT_CHAT_FRAME:AddMessage(
+            L()["Message refused"] or
+                "Nothing sent: write your custom message in the options, 255 characters at most (an accented letter counts as two).")
+        return false
+    end
+
+    if player.isTest then
+        DEFAULT_CHAT_FRAME:AddMessage(string.format(
+                                          L()["Debug message"] or
+                                              "Debug, nothing sent. %s would have received: %s",
+                                          player.name, message))
     else
-        ChatFrame_OpenChat("/whisper " .. playerName .. " ")
+        C_ChatInfo.SendChatMessage(message, "WHISPER", nil, player.name)
     end
+    return true
 end
 
-local function onEvent(self, event, msg)
-    if event == "ADDON_LOADED" then
-        if msg == addonName then loadSavedSettings() end
-        return
-    end
+-- isTest: a made-up player of the debug button, never whispered nor saved
+-- expires: the end of the wait, in GetTime() seconds, for a countdown
+local function onSystemMessage(msg, isTest)
+    local name = findPlayer(msg)
+    if not name or name == GetUnitName("player", true) then return end
 
-    local localeMessage = L().alert
-    local playerName = string.match(msg, localeMessage)
-
-    if playerName and playerName ~= "" then
-        table.insert(pendingPlayers, {name = playerName, timestamp = time()})
+    local duration = HardcoreCongratsDB.memoryDuration
+    local player = {
+        name = name,
+        isTest = isTest,
+        expires = GetTime() + duration
+    }
+    table.insert(pendingPlayers, player)
+    updateButtonAndNameLabelVisibility()
+    C_Timer.After(duration, function()
+        tDeleteItem(pendingPlayers, player)
         updateButtonAndNameLabelVisibility()
+    end)
+
+    if not isTest then
         localeOutput:SetText(msg) -- Update the EditBox with the extracted server message
         HardcoreCongratsDB.serverMessage = msg
-    else
-        return
+    end
+end
+
+-- Without this option of the game, a Hardcore realm announces nobody
+local function warnIfAnnouncementsOff()
+    if C_GameRules.IsHardcoreActive() and
+        not C_CVar.GetCVarBool("showMaxLevelAnnouncements") then
+        DEFAULT_CHAT_FRAME:AddMessage(string.format(
+                                          L()["Announcements off"] or
+                                              "HardcoreCongrats: the game announces nobody while its option \"%s\" is off. Turn it on in Options, Interface.",
+                                          SHOW_MAX_LEVEL_ANNOUNCEMENT))
+    end
+end
+
+local function onEvent(_, event, msg)
+    if event == "ADDON_LOADED" then
+        if msg == addonName then loadSavedSettings() end
+    elseif event == "VARIABLES_LOADED" then -- the game's options are readable from here on
+        warnIfAnnouncementsOff()
+    elseif not issecretvalue(msg) then -- Forever hides the chat text in instances
+        onSystemMessage(msg)
     end
 end
 
@@ -434,28 +484,37 @@ button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 button:SetScript("OnClick", function(self, buttonName)
     if buttonName ~= "LeftButton" and buttonName ~= "RightButton" then return end
     if #pendingPlayers == 0 then return end
+    if self.isMoving then -- this click only ends a move, see OnMouseDown
+        self.isMoving = false
+        return
+    end
 
-    local playerName = pendingPlayers[#pendingPlayers].name
-    lastPlayer = playerName
+    local player = pendingPlayers[#pendingPlayers]
 
     if buttonName == "RightButton" or IsControlKeyDown() or IsAltKeyDown() then
         -- Right-click / Alt+Click / Ctrl+Click skips the player without congratulating.
-        table.remove(pendingPlayers)
         local template = L()["Player skipped"] or "%s has been skipped."
-        DEFAULT_CHAT_FRAME:AddMessage(string.format(template, playerName))
-    else
-        -- Left click congratulates the player and removes their name.
-        sendCongratulation(playerName)
-        table.remove(pendingPlayers)
+        DEFAULT_CHAT_FRAME:AddMessage(string.format(template, player.name))
+    elseif not sendCongratulation(player) then
+        return -- Nothing went out: the player keeps waiting.
     end
 
+    table.remove(pendingPlayers)
     updateButtonAndNameLabelVisibility()
     HardcoreCongratsDB.instructionShown = false
 end)
+-- Shift+click moves the button, like the name above it. Noted at the press,
+-- because Shift is often released before the mouse.
+button:HookScript("OnMouseDown", function(self, buttonName)
+    self.isMoving = buttonName == "LeftButton" and IsShiftKeyDown()
+    if self.isMoving then dragFrame:StartMoving() end
+end)
+button:HookScript("OnMouseUp", playerNameLabel:GetScript("OnMouseUp"))
 
 -- Register for the chat message event									  
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
+f:RegisterEvent("VARIABLES_LOADED")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:SetScript("OnEvent", onEvent)
 
@@ -482,9 +541,9 @@ for i, message in ipairs(congratsMessages) do
                                  panel, "ChatConfigCheckButtonTemplate")
     checkbox:SetPoint("TOPLEFT", messageTitle, "BOTTOMLEFT", 0, (-19 * i) + 9)
     checkbox.tooltip = message
-    getglobal(checkbox:GetName() .. 'Text'):SetText(message)
-    getglobal(checkbox:GetName() .. 'Text'):SetPoint("LEFT", checkbox, "RIGHT",
-                                                     5, 0)
+    _G[checkbox:GetName() .. 'Text']:SetText(message)
+    _G[checkbox:GetName() .. 'Text']:SetPoint("LEFT", checkbox, "RIGHT",
+                                              5, 0)
 
     checkbox.wasChecked = false
     checkbox:SetScript("OnMouseDown",
@@ -594,7 +653,8 @@ panel:SetScript("OnShow", function()
 
     -- Update locale values
     detectedLocaleValue:SetText(GetLocale())
-    lastPlayerValue:SetText(lastPlayer or (L()["None"] or "None"))
+    lastPlayerValue:SetText(findPlayer(HardcoreCongratsDB.serverMessage) or
+                                L()["None"] or "None")
 
     -- Update the checkboxes based on the saved state
     if HardcoreCongratsDB.messageType == messageTypeEnum.RANDOM then
@@ -652,18 +712,7 @@ panel:SetScript("OnShow", function()
     localeOutput:SetText(HardcoreCongratsDB.serverMessage)
 end)
 
--- Call prunePendingPlayers periodically, e.g., every 10 seconds
-C_Timer.NewTicker(10, function()
-    prunePendingPlayers()
-    updateButtonAndNameLabelVisibility()
-end)
-
 -- START OF DEBUG BUTTON LOGIC: This section is meant for debugging
-local function contains(table, value)
-    for _, v in ipairs(table) do if v.name == value then return true end end
-
-    return false
-end
 local function getRandomPlayer()
     -- Returns a random player name								  
     local names = {
@@ -674,15 +723,6 @@ local function getRandomPlayer()
     }
     return names[math.random(#names)]
 end
-local function getUniqueRandomPlayer()
-    local playerName = getRandomPlayer()
-
-    while contains(pendingPlayers, playerName) do
-        playerName = getRandomPlayer()
-    end
-
-    return playerName
-end
 
 -- DEBUG Button Creation
 local debugButton = CreateFrame("Button", "HardcoreCongratsDebugButton",
@@ -692,13 +732,7 @@ debugButton:SetPoint("CENTER", 0, 350)
 debugButton:SetText("DEBUG")
 debugButton:Hide()
 debugButton:SetScript("OnClick", function()
-    -- Get random player name                            
-    local playerName = getUniqueRandomPlayer()
-    -- Format mock event based on the locale
-    local msg = playerName ..
-                    L().alert:sub(5)
-    -- Trigger onEvent() with mock event                                       
-    onEvent(nil, nil, msg)
+    onSystemMessage(announcement:format(getRandomPlayer(), 60), true)
 end)
 -- END OF DEBUG BUTTON LOGIC
 
@@ -708,6 +742,7 @@ SLASH_HARDWARECONGRATS1 = "/hcc"
 SLASH_HARDWARECONGRATS2 = "/hccongrats" -- the only name up to 2.3
 SlashCmdList["HARDWARECONGRATS"] = function(msg)
     if msg == "list" then
+        warnIfAnnouncementsOff()
         -- Check if there are any players in the list
         if #pendingPlayers == 0 then
             DEFAULT_CHAT_FRAME:AddMessage(
@@ -734,6 +769,7 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
             debugButton:Show()
         end
     else
+        warnIfAnnouncementsOff()
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats debug button"] or
                 "/hcc debug - Displays the debug button.")

@@ -19,10 +19,13 @@ globals = {
 -- WoW client API surface used by this addon (read-only globals).
 read_globals = {
     -- Core API
-    "CreateFrame", "GetLocale", "UIParent", "time",
-    "SendChatMessage", "ChatFrame_OpenChat", "DEFAULT_CHAT_FRAME",
+    "CreateFrame", "GetLocale", "GetTime", "GetUnitName", "UIParent",
+    "C_ChatInfo", "ChatFrameUtil", "DEFAULT_CHAT_FRAME", "issecretvalue",
     "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
-    "getglobal", "unpack",
+    "tDeleteItem", "unpack",
+    "C_CVar", "C_GameRules",
+    -- Texts of the game
+    "BROADCAST_LEVELUP", "SHOW_MAX_LEVEL_ANNOUNCEMENT",
     -- Settings / Interface options
     "Settings", "InterfaceOptions_AddCategory", "InterfaceOptionsFrame",
     -- Dropdown menu API

@@ -2,7 +2,7 @@
 HardcoreCongratsLocalization = HardcoreCongratsLocalization or {}
 
 HardcoreCongratsLocalization["enUS"] = {
-    alert = "(.-) has reached level 60!",
+    alert = "%s has reached level %d!", -- the game's text, for a client that lacks it
     ["Congratulate"] = "Congratulate!",
     ["Detected Locale"] = "Detected Locale:",
     ["Last player to reach 60"] = "Last player to reach 60:",
@@ -12,7 +12,7 @@ HardcoreCongratsLocalization["enUS"] = {
     ["Remember"] = "Remember a player for",
     ["Event server message"] = "Event server message",
     ["Awaiting for someone to reach level 60..."] = "Awaiting for someone to reach level 60...",
-    ["Localization Note"] = "Copy/paste this to create the localization file in your own language since Blizzard sometimes uses special characters such as non-breakable spaces. Then replace the character's name with (.-).",
+    ["Localization Note"] = "Copy/paste this to create the localization file in your own language since Blizzard sometimes uses special characters such as non-breakable spaces. Then replace the character's name with %s and 60 with %d.",
     ["Randomly pick a message"] = "Randomly pick a message",
     ["Customize text"] = "Define a customized text to be sent",
     ["Custom message"] = "Type your custom message here",
@@ -29,5 +29,8 @@ HardcoreCongratsLocalization["enUS"] = {
     ["Seconds"] = "sec.",
     ["No players awaiting"] = "No players are awaiting congratulations.",
     ["None"] = "None",
-    ["Message sent"] = "Message sent: %s",
+    ["Debug message"] = "Debug, nothing sent. %s would have received: %s",
+    ["Message refused"] = "Nothing sent: write your custom message in the options, 255 characters at most (an accented letter counts as two).",
+    ["Chat locked"] = "Nothing sent: the game blocks the messages of addons here.",
+    ["Announcements off"] = "HardcoreCongrats: the game announces nobody while its option \"%s\" is off. Turn it on in Options, Interface.",
 }

@@ -24,6 +24,7 @@ Here's a little preview of what it looks like :
 - **NEW:** Use a preset message of your own 
 - **NEW:** Possibility to open whisper chatbox and let you type the message you want
 - Multi-language support
+- Finds the level 60 announcement in every language of the game
 - Automatically fetches the server alert message for easy localization
 - /hcc to display the add-on information
 
@@ -48,11 +49,12 @@ This can vary depending on your WoW installation.
 
 You can add support for your language by adding a new language file in /Localization/
 
-To ease the process, the server message is automatically fetched and displayed in the add-on options panel. This will prevent you from having troubles because of the special characters Blizzard throw in there!
-Just replace the name of the character with REGEX (`(.-)` is used for EN and FR language) and translate the few lines.
+The level 60 announcement is already found in every language, so the file only translates the add-on's own texts. Copy `/Localization/frFR.lua`, replace `frFR` with your language code and translate the few lines.
+
+The `alert` line can stay as it is. If you want it in your language too, the server message is automatically fetched and displayed in the add-on options panel, so you can copy it from there. This will prevent you from having troubles because of the special characters Blizzard throw in there! Just replace the name of the character with `%s` and 60 with `%d`.
 
 Once this is done, save the file in `/Localization/YOURLANGUAGECODE.lua`
-Do not forget to add a line in `HardcoreCongrats.toc`!
+Do not forget to add a line in `HardcoreCongrats.toc` and in `HardcoreCongrats_Camelot.toc`, the one for World of Warcraft Forever!
 You can also make a PR or send me the file so I can add your language to the next release.
 
 ## Change the messages sent to the players
