@@ -1,6 +1,7 @@
 -- luacheck configuration for the HardcoreCongrats WoW Classic addon.
 -- Run:  luacheck .
 std = "lua51"
+exclude_files = {"tests"}
 
 -- Addon-local globals that are intentionally shared or written.
 globals = {

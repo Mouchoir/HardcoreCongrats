@@ -1,3 +1,5 @@
+local addonName = ...
+
 -- List of congratulatory messages
 local congratsMessages = {
     "GG!", "Well done!", "Yeah you're 60! o7", "w00t <3",
@@ -27,13 +29,14 @@ local function resetDB()
         serverMessage = L()["Awaiting for someone to reach level 60..."] or
             "Awaiting for someone to reach level 60...",
         memoryDuration = 10, -- Default to 10 seconds
-        dragFramePosition = {"CENTER", UIParent, "CENTER", 0, 0},
+        dragFramePosition = {"CENTER", "CENTER", 0, 0},
         instructionShown = true
     }
 end
 
--- Database
-if not HardcoreCongratsDB then resetDB() end
+-- Database: defaults for now, the client loads the saved one after this file
+-- (see loadSavedSettings)
+resetDB()
 
 -- Start of debug function
 local function isDebug()
@@ -166,15 +169,12 @@ local customMessageEditBox = CreateFrame("EditBox",
 customMessageEditBox:SetPoint("LEFT", customMessageCheckbox, "RIGHT", 10, 0) -- This positions it to the right of the checkbox
 customMessageEditBox:SetSize(400, 30) -- Adjust dimensions as necessary
 customMessageEditBox:SetAutoFocus(false)
-customMessageEditBox:SetText(
-    L()["Custom message"] or
-        "Type your custom message here")
 customMessageEditBox:SetFrameStrata("HIGH")
 customMessageEditBox:SetScript("OnEscapePressed",
                                function(self) self:ClearFocus() end)
 
-customMessageEditBox:SetScript("OnTextChanged", function(self)
-    HardcoreCongratsDB.customMessage = self:GetText()
+customMessageEditBox:SetScript("OnTextChanged", function(self, userInput)
+    if userInput then HardcoreCongratsDB.customMessage = self:GetText() end
 end)
 
 customMessageEditBox:SetScript("OnEditFocusLost", function(self)
@@ -308,22 +308,32 @@ playerNameLabel:SetScript("OnMouseUp", function(self)
     HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
 end)
 
--- Restore the saved position of the drag frame
-if HardcoreCongratsDB.dragFramePosition then
+-- Show the settings that the options panel does not refresh when it opens
+local function applySettings()
     local point, relativePoint, xOfs, yOfs = unpack(
                                                  HardcoreCongratsDB.dragFramePosition)
+    dragFrame:ClearAllPoints()
     dragFrame:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
+    customMessageEditBox:SetText(HardcoreCongratsDB.customMessage)
+end
+
+-- Runs on ADDON_LOADED, the first moment the saved variables are there
+local function loadSavedSettings()
+    local saved = HardcoreCongratsDB
+    -- Up to 2.3 the default position held UIParent itself, not plain data
+    local position = saved.dragFramePosition
+    if position and type(position[2]) ~= "string" then
+        saved.dragFramePosition = nil
+    end
+    resetDB() -- defaults for the settings an older version did not save
+    for key, value in pairs(saved) do HardcoreCongratsDB[key] = value end
+    applySettings()
 end
 
 -- Reset all options to default
 local function resetSettingsToDefault()
     resetDB()
-    -- Reset the position of the drag frame
-    dragFrame:ClearAllPoints()
-    dragFrame:SetPoint(unpack(HardcoreCongratsDB.dragFramePosition))
-    -- Ensure the dragFrame's position in the database is updated
-    local point, _, relativePoint, xOfs, yOfs = dragFrame:GetPoint()
-    HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
+    applySettings()
 
     DEFAULT_CHAT_FRAME:AddMessage(
         L()["Reset information"] or
@@ -392,6 +402,10 @@ local function sendCongratulation(playerName)
 end
 
 local function onEvent(self, event, msg)
+    if event == "ADDON_LOADED" then
+        if msg == addonName then loadSavedSettings() end
+        return
+    end
 
     local localeMessage = L().alert
     local playerName = string.match(msg, localeMessage)
@@ -441,6 +455,7 @@ end)
 
 -- Register for the chat message event									  
 local f = CreateFrame("Frame")
+f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:SetScript("OnEvent", onEvent)
 
