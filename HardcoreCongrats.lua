@@ -56,7 +56,6 @@ end
 -- (see loadSavedSettings)
 resetDB()
 
-local button
 local pendingPlayers = {} -- Store players that will be congratulated
 local playerNameLabel
 
@@ -102,12 +101,12 @@ optionTab.scrollbar:SetPoint("BOTTOM", optionTab.scrolldownbutton, "TOP", 0, 2);
 
 optionTab.scrollframe:SetAllPoints(optionTab);
 
--- Configuration panel					  
+-- Configuration panel
 local panel = CreateFrame("Frame", "HardcoreCongratsConfigPanel", optionTab)
 optionTab.scrollframe:SetScrollChild(panel);
 panel:SetAllPoints(optionTab.scrollframe);
 
--- Create FontString for Detected Locale										
+-- Create FontString for Detected Locale
 local detectedLocaleLabel = panel:CreateFontString(nil, "ARTWORK",
                                                    "GameFontNormal")
 detectedLocaleLabel:SetPoint("TOPLEFT", 16, -16)
@@ -121,7 +120,7 @@ local detectedLocaleValue = panel:CreateFontString(
 detectedLocaleValue:SetPoint("TOPLEFT", detectedLocaleLabel, "BOTTOMLEFT", 0,
                              -10)
 
--- Create FontString for Last Player									
+-- Create FontString for Last Player
 local lastPlayerLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 lastPlayerLabel:SetPoint("TOPLEFT", detectedLocaleValue, "BOTTOMLEFT", 0, -20)
 lastPlayerLabel:SetText(
@@ -133,7 +132,7 @@ local lastPlayerValue = panel:CreateFontString(
                             "GameFontWhite")
 lastPlayerValue:SetPoint("TOPLEFT", lastPlayerLabel, "BOTTOMLEFT", 0, -10)
 
--- Add titles			 
+-- Add titles
 local messageTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 messageTitle:SetPoint("TOPLEFT", lastPlayerValue, "BOTTOMLEFT", 0, -20)
 messageTitle:SetText(
@@ -224,7 +223,7 @@ UIDropDownMenu_SetText(memoryDurationDropdown,
                            (L()["Seconds"] or
                                "sec."))
 
-UIDropDownMenu_Initialize(memoryDurationDropdown, function(self, level)
+UIDropDownMenu_Initialize(memoryDurationDropdown, function()
     for _, duration in ipairs(memoryDurations) do
         local info = UIDropDownMenu_CreateInfo()
         info.text = (duration) .. " " ..
@@ -470,9 +469,9 @@ local function onEvent(_, event, msg)
     end
 end
 
--- Button to send the congratulation									
-button = CreateFrame("Button", "HardcoreCongratsButton", dragFrame,
-                     "UIPanelButtonTemplate")
+-- Button to send the congratulation
+local button = CreateFrame("Button", "HardcoreCongratsButton", dragFrame,
+                           "UIPanelButtonTemplate")
 button:SetPoint("CENTER", dragFrame, "CENTER")
 button:SetSize(150, 30)
 button:SetText(L()["Congratulate"] or
@@ -511,7 +510,7 @@ button:HookScript("OnMouseDown", function(self, buttonName)
 end)
 button:HookScript("OnMouseUp", playerNameLabel:GetScript("OnMouseUp"))
 
--- Register for the chat message event									  
+-- Register for the chat message event
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("VARIABLES_LOADED")
@@ -714,7 +713,7 @@ end)
 
 -- START OF DEBUG BUTTON LOGIC: This section is meant for debugging
 local function getRandomPlayer()
-    -- Returns a random player name								  
+    -- Returns a random player name
     local names = {
         "Aelzaeoria", "Bromazeali", "Thandazeazearel", "Elowazeazynn",
         "Kazeazordric", "Maeazeazlis", "Taazelindra", "Gaazeromlor",
