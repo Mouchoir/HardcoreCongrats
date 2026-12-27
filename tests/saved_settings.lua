@@ -1,8 +1,10 @@
 -- Settings must survive a login. Run from the repo root: luajit tests/saved_settings.lua
 -- Follows the client's order: addon files, then saved variables, then
 -- ADDON_LOADED; an edit box fires OnTextChanged after the SetText, not during it.
+-- Seen in game: a box filled while the options are closed opens blank, and the
+-- same text set again does not bring it back.
 
-local editBoxes, eventFrames
+local editBoxes, eventFrames, optionsOpen
 
 local function newFrame(kind, name)
     local frame = {kind = kind, name = name, scripts = {}, events = {}}
@@ -15,9 +17,11 @@ local function newFrame(kind, name)
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:SetText(text)
         assert(type(text) == "string", "SetText needs a string")
+        if text ~= self.text then self.blank = not optionsOpen end
         self.text, self.dirty = text, true
     end
     function frame:GetText() return self.text end
+    function frame:SetCursorPosition(position) self.cursor = position end
     function frame:SetChecked(checked) self.checked = checked end
     function frame:GetChecked() return self.checked end
     function frame:ClearAllPoints() self.points = {} end
@@ -25,6 +29,7 @@ local function newFrame(kind, name)
         self.points = self.points or {}
         table.insert(self.points, {...})
     end
+    function frame:IsVisible() return optionsOpen end
     function frame:GetWidth() return 600 end
     function frame:GetHeight() return 700 end
     function frame:CreateFontString(fontName) return newFrame("FontString", fontName) end
@@ -57,8 +62,23 @@ for _, name in ipairs({"SetWidth", "SetText", "Initialize", "AddButton"}) do
     _G["UIDropDownMenu_" .. name] = function() end
 end
 
+local function textChangedEvents()
+    for _, box in ipairs(editBoxes) do
+        if box.dirty and box.scripts.OnTextChanged then
+            box.scripts.OnTextChanged(box, false)
+        end
+        box.dirty = false
+    end
+end
+
+local function openOptions()
+    optionsOpen = true
+    HardcoreCongratsConfigPanel.scripts.OnShow(HardcoreCongratsConfigPanel)
+    textChangedEvents()
+end
+
 local function login(saved)
-    editBoxes, eventFrames = {}, {}
+    editBoxes, eventFrames, optionsOpen = {}, {}, false
     HardcoreCongratsDB = nil
     for _, file in ipairs({"Localization/enUS.lua", "HardcoreCongrats.lua"}) do
         assert(loadfile(file))("HardcoreCongrats", {})
@@ -71,11 +91,7 @@ local function login(saved)
             end
         end
     end
-    for _, box in ipairs(editBoxes) do
-        if box.dirty and box.scripts.OnTextChanged then
-            box.scripts.OnTextChanged(box, false)
-        end
-    end
+    textChangedEvents()
 end
 
 local failed = 0
@@ -98,7 +114,11 @@ login({selectedMessage = "w00t <3", customMessage = "Bravo!", messageType = 3,
        serverMessage = "Bob has reached level 60!", memoryDuration = 60,
        dragFramePosition = {"TOPLEFT", "TOPLEFT", 40, -50}, instructionShown = false})
 check("custom message kept", HardcoreCongratsDB.customMessage, "Bravo!")
-check("custom message shown", HardcoreCongratsCustomMessageEditBox.text, "Bravo!")
+openOptions()
+check("custom message still kept", HardcoreCongratsDB.customMessage, "Bravo!")
+check("custom message in its box", HardcoreCongratsCustomMessageEditBox.text, "Bravo!")
+check("custom message visible", HardcoreCongratsCustomMessageEditBox.blank, false)
+check("custom message from its start", HardcoreCongratsCustomMessageEditBox.cursor, 0)
 check("message type kept", HardcoreCongratsDB.messageType, 3)
 check("memory duration kept", HardcoreCongratsDB.memoryDuration, 60)
 check("hint not shown again", HardcoreCongratsDB.instructionShown, false)
@@ -123,11 +143,17 @@ check("2.3 position repaired", position(), "1 CENTER CENTER 0 0")
 check("old setting kept", HardcoreCongratsDB.memoryDuration, 30)
 check("missing setting filled", HardcoreCongratsDB.messageType, 1)
 
--- Reset
-HardcoreCongratsDB.customMessage = "Bravo!"
-SlashCmdList["HARDWARECONGRATS"]("reset")
-check("reset message", HardcoreCongratsCustomMessageEditBox.text, "Type your custom message here")
-check("reset position", position(), "1 CENTER CENTER 0 0")
+-- Reset, with the options closed then open
+for _, open in ipairs({false, true}) do
+    local when = open and " (options open)" or " (options closed)"
+    login({customMessage = "Bravo!", dragFramePosition = {"TOPLEFT", "TOPLEFT", 40, -50}})
+    if open then openOptions() end
+    SlashCmdList["HARDWARECONGRATS"]("reset")
+    if not open then openOptions() end
+    check("reset message" .. when, HardcoreCongratsCustomMessageEditBox.text, "Type your custom message here")
+    check("reset message visible" .. when, HardcoreCongratsCustomMessageEditBox.blank, false)
+    check("reset position" .. when, position(), "1 CENTER CENTER 0 0")
+end
 
 print(failed == 0 and "all passed" or failed .. " failed")
 os.exit(failed == 0 and 0 or 1)

@@ -308,13 +308,19 @@ playerNameLabel:SetScript("OnMouseUp", function(self)
     HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
 end)
 
--- Show the settings that the options panel does not refresh when it opens
-local function applySettings()
+-- Put the button back where the player left it
+local function restorePosition()
     local point, relativePoint, xOfs, yOfs = unpack(
                                                  HardcoreCongratsDB.dragFramePosition)
     dragFrame:ClearAllPoints()
     dragFrame:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
+end
+
+-- For an open panel: a box filled while the panel is closed opens blank. The
+-- cursor goes to the start, or a long message would show its end.
+local function showCustomMessage()
     customMessageEditBox:SetText(HardcoreCongratsDB.customMessage)
+    customMessageEditBox:SetCursorPosition(0)
 end
 
 -- Runs on ADDON_LOADED, the first moment the saved variables are there
@@ -327,13 +333,14 @@ local function loadSavedSettings()
     end
     resetDB() -- defaults for the settings an older version did not save
     for key, value in pairs(saved) do HardcoreCongratsDB[key] = value end
-    applySettings()
+    restorePosition()
 end
 
 -- Reset all options to default
 local function resetSettingsToDefault()
     resetDB()
-    applySettings()
+    restorePosition()
+    if panel:IsVisible() then showCustomMessage() end
 
     DEFAULT_CHAT_FRAME:AddMessage(
         L()["Reset information"] or
@@ -595,6 +602,7 @@ panel:SetScript("OnShow", function()
     -- Update locale values
     detectedLocaleValue:SetText(GetLocale())
     lastPlayerValue:SetText(lastPlayer or (L()["None"] or "None"))
+    showCustomMessage()
 
     -- Update the checkboxes based on the saved state
     if HardcoreCongratsDB.messageType == messageTypeEnum.RANDOM then
@@ -620,7 +628,6 @@ panel:SetScript("OnShow", function()
 
     elseif HardcoreCongratsDB.messageType == messageTypeEnum.CUSTOM then
         customMessageCheckbox:SetChecked(true)
-        customMessageEditBox:SetText(HardcoreCongratsDB.customMessage)
         for i = 1, #congratsMessages do
             local checkbox = _G["HardcoreCongratsCheckbox" .. i]
             if checkbox then
