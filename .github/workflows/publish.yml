@@ -43,7 +43,7 @@ env:
   CURSEFORGE_PROJECT_ID: "912849"
   # Each TOC listed here maps its Interface number to a game version on
   # CurseForge and on Wago.
-  PUBLISH_TOCS: HardcoreCongrats.toc
+  PUBLISH_TOCS: HardcoreCongrats.toc HardcoreCongrats_Camelot.toc
   # The Wago Addons project; the upload needs the WAGO_API_TOKEN secret too.
   WAGO_PROJECT_ID: ZKbq7d61
 
@@ -97,6 +97,10 @@ jobs:
             --exclude='.github/' \
             --exclude='.gitignore' \
             --exclude='.gitattributes' \
+            --exclude='.luacheckrc' \
+            --exclude='docs/' \
+            --exclude='tests/' \
+            --exclude='tools/' \
             --exclude='*.zip' \
             --exclude='dist/' \
             "${ADDON_SOURCE}/" "dist/${ADDON_NAME}/"
