@@ -25,7 +25,7 @@ Here's a little preview of what it looks like :
 - **NEW:** Possibility to open whisper chatbox and let you type the message you want
 - Multi-language support
 - Automatically fetches the server alert message for easy localization
-- /hccongrats to display the add-on information
+- /hcc to display the add-on information
 
 ## Download
 ![GitHub all releases](https://img.shields.io/github/downloads/Mouchoir/HardcoreCongrats/total?label=GitHub&link=https%3A%2F%2Fgithub.com%2FMouchoir%2FHardcoreCongrats%2Freleases)

@@ -704,7 +704,8 @@ end)
 
 -- START OF THE SLASH COMMAND
 -- Register a slash command
-SLASH_HARDWARECONGRATS1 = "/hccongrats"
+SLASH_HARDWARECONGRATS1 = "/hcc"
+SLASH_HARDWARECONGRATS2 = "/hccongrats" -- the only name up to 2.3
 SlashCmdList["HARDWARECONGRATS"] = function(msg)
     if msg == "list" then
         -- Check if there are any players in the list
@@ -735,13 +736,13 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
     else
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats debug button"] or
-                "/hccongrats debug - Displays the debug button.")
+                "/hcc debug - Displays the debug button.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats list instruction"] or
-                "/hccongrats list - Displays list of players awaiting congratulations.")
+                "/hcc list - Displays list of players awaiting congratulations.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats reset instruction"] or
-                "/hccongrats reset - Resets the addon to default options.")
+                "/hcc reset - Resets the addon to default options.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["Hold shift instruction"] or
                 "Hold shift to move the button.")

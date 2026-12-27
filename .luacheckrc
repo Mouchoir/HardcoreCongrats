@@ -8,6 +8,7 @@ globals = {
     "HardcoreCongratsDB",
     "HardcoreCongratsLocalization",
     "SLASH_HARDWARECONGRATS1",
+    "SLASH_HARDWARECONGRATS2",
     "SlashCmdList",           -- the addon registers its handler here
     -- Named frames created via CreateFrame auto-create a matching _G entry;
     -- luacheck can't see that, so declare the ones referenced by name.
