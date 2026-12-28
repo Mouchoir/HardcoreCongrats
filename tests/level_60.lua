@@ -21,7 +21,9 @@ local FOREVER_RUSSIAN = "%s достигает %d-го уровня!"
 local OPTION_NAME = "Show Max Level Announcements"
 local SECRET = {} -- like a Forever secret value: any use as text raises an error
 
-local now, timers, frames, chat, whispers, openedWhisper, heldKey, category
+local now, timers, frames, chat, whispers, openedWhisper, openedChat, heldKey, category
+local callbacks, realm
+local guild -- its members, unknown to the game until it asks for the list
 local lockdown -- Forever forbids addon chat in instances
 
 local function newFrame(name, parent)
@@ -65,8 +67,11 @@ local function newFrame(name, parent)
     return frame
 end
 
-function CreateFrame(_, name, parent)
+function CreateFrame(kind, name, parent)
     local frame = newFrame(name, parent)
+    if kind == "EditBox" then
+        frame.Left, frame.Middle, frame.Right = newFrame(), newFrame(), newFrame()
+    end
     if name then
         for _, child in ipairs({"Text", "ScrollBar", "ScrollBarScrollUpButton",
                                 "ScrollBarScrollDownButton"}) do
@@ -93,6 +98,19 @@ function tDeleteItem(list, item)
         if list[i] == item then table.remove(list, i) end
     end
 end
+function tContains(list, item)
+    for _, value in ipairs(list) do
+        if value == item then return true end
+    end
+    return false
+end
+EventRegistry = {
+    RegisterCallback = function(_, event, run, owner)
+        callbacks[event] = function(...) run(owner, ...) end
+    end,
+}
+ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
+function GetRealmName() return realm end
 Settings = {
     RegisterCanvasLayoutCategory = function()
         category = {ID = 7}
@@ -102,6 +120,8 @@ Settings = {
 }
 
 function GetTime() return now end
+function time() return 1767225600 + math.floor(now) end
+function SecondsToTime(seconds) return math.floor(seconds / 60) .. " min" end
 C_Timer = {
     After = function(delay, run)
         table.insert(timers, {at = now + delay, run = run})
@@ -123,11 +143,24 @@ end
 
 C_ChatInfo = {
     SendChatMessage = function(message, chatType, _, target)
-        table.insert(whispers, chatType .. " " .. target .. ": " .. message)
+        if chatType == "WHISPER" then chatType = chatType .. " " .. target end
+        table.insert(whispers, chatType .. ": " .. message)
     end,
     InChatMessagingLockdown = function() return lockdown end,
 }
-ChatFrameUtil = {SendTell = function(name) openedWhisper = name end}
+ChatFrameUtil = {
+    SendTell = function(name) openedWhisper = name end,
+    OpenChat = function(text) openedChat = text end,
+}
+SLASH_GUILD1 = "/g"
+C_GuildInfo = {
+    GuildRoster = function()
+        guild.asked = guild.asked + 1
+        C_Timer.After(1, function() guild.known = guild.members end)
+    end,
+    MemberExistsByName = function(name) return tContains(guild.known, name) end,
+    CanSpeakInGuildChat = function() return guild.canSpeak end,
+}
 
 local function fire(event, ...)
     for _, frame in ipairs(frames) do
@@ -135,10 +168,13 @@ local function fire(event, ...)
     end
 end
 
--- client: locale, forever, me (first name, surname), hardcore, optionOff, saved
+-- client: locale, forever, me (first name, surname), hardcore, optionOff, saved, realm,
+-- guild (names of its members)
 local function login(client)
-    now, timers, frames = 1000.7, {}, {}
-    chat, whispers, openedWhisper, lockdown = {}, {}, nil, false
+    now, timers, frames, callbacks = 1000.7, {}, {}, {}
+    realm = client.realm or "Stitches"
+    chat, whispers, openedWhisper, openedChat, lockdown = {}, {}, nil, nil, false
+    guild = {members = client.guild or {}, known = {}, canSpeak = true, asked = 0}
 
     local locale = client.locale or "enUS"
     function GetLocale() return locale end
@@ -156,9 +192,10 @@ local function login(client)
     end}
 
     HardcoreCongratsDB, HardcoreCongratsLocalization = nil, nil
+    local ns = {} -- shared by the files of the addon
     for line in io.lines(client.forever and "HardcoreCongrats_Camelot.toc" or "HardcoreCongrats.toc") do
         local file = line:match("^([^#].-%.lua)%s*$")
-        if file then assert(loadfile((file:gsub("\\", "/"))))("HardcoreCongrats", {}) end
+        if file then assert(loadfile((file:gsub("\\", "/"))))("HardcoreCongrats", ns) end
     end
     if client.saved then HardcoreCongratsDB = client.saved end
     fire("ADDON_LOADED", "HardcoreCongrats")
@@ -315,31 +352,30 @@ scenario("memory duration", function()
     wait(3)
     announce("Ann")
     wait(2.1)
-    chat = {}
     command("list")
-    check("each player has their own time", table.concat(chat, "|"),
+    check("each player has their own time", chat[#chat - 1] .. "|" .. chat[#chat],
           "Players awaiting congratulations:|Ann")
     wait(3)
     check("all gone", waiting(), false)
     check("no timer left", #timers, 0)
 end)
 
-local placeholder = "Type your custom message here"
-for label, message in pairs({["empty"] = "", ["spaces"] = "   ", ["example text"] = placeholder,
-                             ["256 bytes"] = ("a"):rep(256)}) do
-    scenario("custom message", function()
-        login({saved = {messageType = 3, customMessage = message}})
-        announce("Bob")
-        click()
-        check(label .. ": nothing sent", #whispers, 0)
-        check(label .. ": player kept", waiting(), true)
-        check(label .. ": reason given", #chat, 1)
-        HardcoreCongratsDB.customMessage = ("a"):rep(255)
-        click()
-        check(label .. ": sent once corrected", #whispers, 1)
-        check(label .. ": player gone", waiting(), false)
-    end)
-end
+scenario("message too long or blank", function()
+    login({saved = {messages = {{text = ("a"):rep(250) .. "<name>", on = true}}}})
+    announce("Roberta")
+    click()
+    check("too long with the name: nothing sent", #whispers, 0)
+    check("too long with the name: player kept", waiting(), true)
+    check("too long with the name: reason given", #chat, 1)
+    HardcoreCongratsDB.messages[1].text = "" -- while it is written in the options
+    click()
+    check("still blank: nothing sent", #whispers, 0)
+    check("still blank: reason given", #chat, 2)
+    HardcoreCongratsDB.messages[1].text = ("a"):rep(255)
+    click()
+    check("sent once corrected", #whispers, 1)
+    check("player gone", waiting(), false)
+end)
 
 for _, messageType in ipairs({1, 4}) do
     scenario("chat lockdown", function()
@@ -414,6 +450,318 @@ end)
 scenario("options category", function()
     login({})
     check("category keeps its number", type(category.ID), "number")
+end)
+
+scenario("message chosen in an older version", function()
+    login({saved = {messageType = 3, customMessage = "Bravo!"}})
+    announce("Bob")
+    click()
+    check("older version: still the message sent", whispers[1], "WHISPER Bob: Bravo!")
+    command("reset")
+    announce("Ann")
+    click()
+    check("reset: back to the first message", whispers[2], "WHISPER Ann: GG!")
+end)
+
+scenario("options page", function()
+    login({})
+    for i = 1, #frames do
+        local onShow = frames[i].scripts.OnShow
+        if onShow then onShow(frames[i]) end
+    end
+    check("options page: the list of messages is there", #(HardcoreCongratsDB.messages or {}), 5)
+end)
+
+scenario("names in a message", function()
+    local saved = {messages = {{text = "GG <name>, from {Me}! <you>", on = true}}}
+    login({saved = saved})
+    announce("Bob")
+    click()
+    check("names on Era", whispers[1], "WHISPER Bob: GG Bob, from Myself! <you>")
+    login({saved = saved, forever = true, me = {"Ann", "Lee"}})
+    announce("Bob Smith")
+    click()
+    check("names on Forever", whispers[1],
+          "WHISPER Bob Smith: GG Bob Smith, from Ann Lee! <you>")
+end)
+
+scenario("random message", function()
+    login({saved = {messages = {{text = "A", on = true}, {text = "B", on = false},
+                                {text = "C", on = true}}}})
+    local random, draw = math.random, 0
+    math.random = function(count)
+        draw = draw % count + 1
+        return draw
+    end
+    for _, name in ipairs({"Ann", "Bob", "Carl"}) do
+        announce(name)
+        click()
+    end
+    math.random = random
+    check("every ticked message, and only those", table.concat(whispers, "|"),
+          "WHISPER Ann: A|WHISPER Bob: C|WHISPER Carl: A")
+end)
+
+-- The lines of /hcc list about missed players; the last line is about the others
+local function missed()
+    chat = {}
+    command("list")
+    table.remove(chat)
+    return chat
+end
+local function clickLink(line)
+    callbacks.SetItemRef(line:match("|H(.-)|h"), line, "LeftButton")
+end
+local function pressDebug()
+    HardcoreCongratsDebugButton.scripts.OnClick(HardcoreCongratsDebugButton)
+end
+local function playerNotFound(name)
+    fire("CHAT_MSG_SYSTEM", ERR_CHAT_PLAYER_NOT_FOUND_S:format(name))
+end
+
+scenario("missed player", function()
+    login({})
+    check("nobody missed: no line", #missed(), 0)
+    announce("Bob")
+    wait(7200)
+    local line = missed()[2]
+    check("missed: listed with a link", line,
+          "Bob, 119 min ago |cff78c8ff|Haddon:HardcoreCongrats:Bob|h[Congratulate!]|h|r")
+    callbacks.SetItemRef("addon:SomeOtherAddon:Bob")
+    check("another addon's link ignored", #whispers, 0)
+    lockdown = true
+    clickLink(line)
+    lockdown = false
+    check("chat locked: nothing sent", #whispers, 0)
+    check("chat locked: still listed", #missed(), 2)
+    clickLink(line)
+    check("link: whisper", whispers[1], "WHISPER Bob: GG!")
+    check("link: no longer listed", #missed(), 0)
+    clickLink(line)
+    check("link clicked again: nothing sent", #whispers, 1)
+    check("link clicked again: said", chat[#chat], "Bob is no longer in the list.")
+
+    announce("Ann")
+    click("RightButton")
+    wait(11)
+    check("skipped, not missed", #missed(), 0)
+    announce("Carl")
+    announce("Carl")
+    wait(11)
+    check("announced twice, missed once", #missed(), 2)
+    clickLink(missed()[2])
+    announce("Bob Smith")
+    wait(11)
+    clickLink(missed()[2])
+    check("link with a full name", whispers[#whispers], "WHISPER Bob Smith: GG!")
+end)
+
+scenario("missed players, saved", function()
+    login({})
+    for i = 1, 25 do announce("Bob" .. string.char(96 + i)) end
+    wait(11)
+    check("20 at most", #missed(), 21)
+    check("the most recent ones", missed()[2]:match("^%a+"), "Bobf")
+    local saved = HardcoreCongratsDB
+    login({saved = saved, realm = "Nek'Rosh"})
+    check("not on another realm", #missed(), 0)
+    login({saved = saved})
+    check("still there after a login", #missed(), 21)
+end)
+
+scenario("offline player", function()
+    login({})
+    announce("Bob")
+    click()
+    playerNotFound("Ann")
+    fire("CHAT_MSG_SYSTEM", SECRET)
+    check("the error names someone else", #missed(), 0)
+    playerNotFound("Bob")
+    check("offline: said", chat[#chat], "Bob is offline and stays in /hcc list.")
+    wait(3600)
+    clickLink(missed()[2])
+    check("offline: whispered again", #whispers, 2)
+    playerNotFound("Bob")
+    check("offline again: still there, with its age", (missed()[2] or ""):match("60 min ago"),
+          "60 min ago")
+    clickLink(missed()[2])
+    wait(61)
+    playerNotFound("Bob") -- a whisper of the player's own, later
+    check("online at last: not listed", #missed(), 0)
+
+    HardcoreCongratsDB.messageType = 4
+    announce("Ann")
+    click()
+    wait(45) -- the player writes the message
+    playerNotFound("Ann")
+    check("open whisper, offline: listed", #missed(), 2)
+end)
+
+for _, forever in ipairs({false, true}) do
+    local name = forever and "Bob Smith" or "Bob"
+    local function loginInGuild(saved)
+        login({forever = forever, guild = {name}, saved = saved})
+    end
+
+    scenario("guild chat", function()
+        loginInGuild()
+        guild.known = guild.members -- the guild window was opened
+        announce(name)
+        wait(2)
+        click()
+        check("guild chat off: whisper", whispers[1], "WHISPER " .. name .. ": GG!")
+        check("guild chat off: the list of members is not asked for", guild.asked, 0)
+
+        loginInGuild({guildChat = true})
+        announce(name)
+        announce("Ann")
+        wait(2)
+        click()
+        click()
+        check("a guild member, then someone else", table.concat(whispers, "|"),
+              "GUILD: GG!|WHISPER Ann: GG!")
+        check("guild member: button gone", waiting(), false)
+        playerNotFound(name)
+        check("guild member: not taken for a failed whisper", #missed(), 0)
+
+        announce(name)
+        lockdown = true
+        click()
+        check("guild chat locked: nothing sent", #whispers, 2)
+        check("guild chat locked: player kept", waiting(), true)
+        lockdown, guild.canSpeak = false, false
+        click()
+        check("my rank cannot write there: whisper", whispers[3], "WHISPER " .. name .. ": GG!")
+    end)
+
+    scenario("missed guild member", function()
+        loginInGuild({guildChat = true})
+        announce(name)
+        wait(11)
+        loginInGuild(HardcoreCongratsDB)
+        local line = missed()[2]
+        wait(2)
+        clickLink(line)
+        check("missed guild member, after another login", whispers[1], "GUILD: GG!")
+        check("missed guild member: no longer listed", #missed(), 0)
+    end)
+
+    scenario("guild chat, no message ticked", function()
+        loginInGuild({guildChat = true, messageType = 4})
+        announce(name)
+        announce("Ann")
+        wait(2)
+        click()
+        check("guild member: the guild chat opens", openedChat, "/g ")
+        check("guild member: not the whisper", openedWhisper, nil)
+        click()
+        check("someone else: the whisper opens", openedWhisper, "Ann")
+        check("nothing sent", #whispers, 0)
+    end)
+
+    scenario("debug with a name", function()
+        loginInGuild({guildChat = true})
+        command("debug " .. name)
+        wait(2)
+        click()
+        check("debug with a name: nothing sent", #whispers, 0)
+        check("debug with a name: a guild member", chat[#chat]:match("nothing sent%. (.+)"),
+              "The guild would have received: GG!")
+        command("debug Ann")
+        click()
+        check("debug with a name: someone else", chat[#chat]:match("nothing sent%. (.+)"),
+              "Ann would have received: GG!")
+    end)
+end
+
+scenario("logout", function()
+    login({saved = {memoryDuration = 300}})
+    announce("Bob")
+    pressDebug()
+    fire("PLAYER_LOGOUT")
+    local saved = HardcoreCongratsDB.missed["Stitches"]
+    check("logout: the player on the button is saved", saved[1].name, "Bob")
+    check("logout: the debug player is not", #saved, 1)
+
+    login({saved = {waitForCombatEnd = true}})
+    fire("PLAYER_REGEN_DISABLED")
+    announce("Ann")
+    fire("PLAYER_LOGOUT")
+    check("reload during a fight: the player is saved",
+          #HardcoreCongratsDB.missed["Stitches"], 1)
+end)
+
+scenario("missed debug player", function()
+    login({})
+    pressDebug()
+    wait(11)
+    clickLink(missed()[2])
+    check("debug: missed, nothing sent", #whispers, 0)
+    check("debug: missed, message shown", (chat[#chat] or ""):match("GG!"), "GG!")
+end)
+
+scenario("end of combat", function()
+    login({})
+    fire("PLAYER_REGEN_DISABLED")
+    announce("Bob")
+    check("option off: shown during the fight", waiting(), true)
+
+    login({saved = {waitForCombatEnd = true}})
+    announce("Ann")
+    announce("Zoe")
+    check("option on, no fight: shown", waiting(), true)
+    wait(5)
+    fire("PLAYER_REGEN_DISABLED")
+    check("fight: button gone", waiting(), false)
+    announce("Bob")
+    wait(60)
+    check("fight: still no button", waiting(), false)
+    check("fight: nobody missed", #missed(), 0)
+    fire("PLAYER_REGEN_ENABLED")
+    chat = {}
+    command("list")
+    check("end of the fight: all there, in order", table.concat(chat, "|"),
+          "Players awaiting congratulations:|Ann|Zoe|Bob")
+    wait(9.9)
+    check("end of the fight: the whole time again", waiting(), true)
+    wait(0.2)
+    check("then missed as usual", #missed(), 4)
+    fire("PLAYER_REGEN_DISABLED")
+    fire("PLAYER_REGEN_ENABLED")
+    check("next fight: nobody comes back", waiting(), false)
+end)
+
+scenario("key bindings", function()
+    login({locale = "frFR"})
+    local press, names = {}, {}
+    local xml = assert(io.open("Bindings.xml")):read("*a")
+    for name, body in xml:gmatch('<Binding name="(.-)".->(.-)</Binding>') do
+        press[name] = assert(loadstring(body))
+        table.insert(names, _G["BINDING_NAME_" .. name])
+    end
+    check("keys: names", table.concat(names, "|"),
+          "Féliciter le premier joueur en attente|Passer le premier joueur en attente")
+    press.HARDCORECONGRATS_CONGRATULATE()
+    press.HARDCORECONGRATS_SKIP()
+    check("keys: nobody waits, nothing happens", #whispers + #chat, 0)
+    announce("Bob")
+    heldKey = "CTRL"
+    press.HARDCORECONGRATS_CONGRATULATE()
+    heldKey = nil
+    check("keys: congratulate, even with Ctrl", whispers[1], "WHISPER Bob: GG!")
+    check("keys: player gone", waiting(), false)
+    announce("Ann")
+    press.HARDCORECONGRATS_SKIP()
+    check("keys: skip", waiting(), false)
+    check("keys: skip sends nothing", #whispers, 1)
+
+    announce("Ann")
+    announce("Carl")
+    announce("Dave")
+    click()
+    press.HARDCORECONGRATS_CONGRATULATE()
+    check("the oldest first, on the button and with the key",
+          whispers[2] .. "|" .. whispers[3], "WHISPER Ann: GG!|WHISPER Carl: GG!")
 end)
 
 -- Forever reads its own TOC: same files, same version

@@ -12,3 +12,8 @@ Localization\frFR.lua
 # Insert additional localization files above this line
 
 HardcoreCongrats.lua
+Messages.lua
+Missed.lua
+Combat.lua
+Guild.lua
+Bindings.lua

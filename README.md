@@ -17,11 +17,15 @@ Here's a little preview of what it looks like :
 
 - Automatically retrieves the names of people reaching level 60
 - Opens a button to send a private message to congratulate the player
-- Choose from one of the pre-recorded messages, or leave it to chance to select one
+- Keep your own list of messages and tick the ones you like: with several ticked, each player gets one of them at random
 - **Shift + click** to move the congratulation button where you want it to be
 - **Alt + click** or **Ctrl + click** on the button to remove the player from the congratulate list
-- Automatically remove the player from the congratulate list after a certain amount of time
-- **NEW:** Use a preset message of your own 
+- The button goes away after a certain amount of time
+- **NEW:** Nobody is lost: `/hcc list` shows the players you missed, or who were offline, each with a link to congratulate them
+- **NEW:** Names in your messages: `<name>` is the player, `<me>` your character
+- **NEW:** An option to wait for the end of combat to show the button
+- **NEW:** An option to congratulate the members of your guild in the guild chat
+- **NEW:** Two key bindings, to congratulate or to skip a player
 - **NEW:** Possibility to open whisper chatbox and let you type the message you want
 - Multi-language support
 - Finds the level 60 announcement in every language of the game
@@ -59,12 +63,18 @@ You can also make a PR or send me the file so I can add your language to the nex
 
 ## Change the messages sent to the players
 
-If you feel like it, you can easily change the list of message sent to players.
-Just edit `local  congratsMessages = {}` in the `HardcoreCongrats.lua` file.
+Everything is in the add-on options: add, edit or delete messages, and tick the ones to send. The change of version keeps the message you had chosen.
+
+Write `<name>` where you want the name of the player, and `<me>` for the name of your character. Point at a message to read it as the player will.
+
+With no message ticked, the button opens the whisper window, and you write to the player yourself.
+
+With the guild option ticked, a member of your guild is congratulated in the guild chat instead. Put `<name>` in your messages, so that everyone knows who they are for.
+
+To try your settings, type `/hcc debug` followed by a name, for example that of a guild member. Nothing is sent.
+
 ## Roadmap
 
-- Ability to congratulate an older character if it hasn't been done
-- Ability to skip a congratulation
 - Remove the test parts of the code
 - Add more languages
 

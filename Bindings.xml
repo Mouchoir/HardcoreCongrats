@@ -1,0 +1,9 @@
+<Bindings>
+	<!-- The client finds this file by its name, it is not in the TOC. See Bindings.lua -->
+	<Binding name="HARDCORECONGRATS_CONGRATULATE" category="Hardcore Congrats">
+		HardcoreCongrats_Congratulate()
+	</Binding>
+	<Binding name="HARDCORECONGRATS_SKIP" category="Hardcore Congrats">
+		HardcoreCongrats_Skip()
+	</Binding>
+</Bindings>

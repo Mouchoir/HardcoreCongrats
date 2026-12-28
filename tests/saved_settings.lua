@@ -1,6 +1,7 @@
 -- Settings must survive a login. Run from the repo root: luajit tests/saved_settings.lua
 -- Follows the client's order: addon files, then saved variables, then
 -- ADDON_LOADED; an edit box fires OnTextChanged after the SetText, not during it.
+-- The list of messages has its own test, messages.lua.
 
 local editBoxes, eventFrames
 
@@ -60,8 +61,9 @@ end
 local function login(saved)
     editBoxes, eventFrames = {}, {}
     HardcoreCongratsDB = nil
-    for _, file in ipairs({"Localization/enUS.lua", "HardcoreCongrats.lua"}) do
-        assert(loadfile(file))("HardcoreCongrats", {})
+    local ns = {} -- shared by the files of the addon
+    for _, file in ipairs({"Localization/enUS.lua", "HardcoreCongrats.lua", "Messages.lua"}) do
+        assert(loadfile(file))("HardcoreCongrats", ns)
     end
     if saved then HardcoreCongratsDB = saved end
     for _, addon in ipairs({"HardcoreCongrats", "SomeOtherAddon"}) do
@@ -98,16 +100,12 @@ login({selectedMessage = "w00t <3", customMessage = "Bravo!", messageType = 3,
        serverMessage = "Bob has reached level 60!", memoryDuration = 60,
        dragFramePosition = {"TOPLEFT", "TOPLEFT", 40, -50}, instructionShown = false})
 check("custom message kept", HardcoreCongratsDB.customMessage, "Bravo!")
-check("custom message shown", HardcoreCongratsCustomMessageEditBox.text, "Bravo!")
 check("message type kept", HardcoreCongratsDB.messageType, 3)
 check("memory duration kept", HardcoreCongratsDB.memoryDuration, 60)
 check("hint not shown again", HardcoreCongratsDB.instructionShown, false)
 check("button position restored", position(), "1 TOPLEFT TOPLEFT 40 -50")
-
--- What the player types is saved
-HardcoreCongratsCustomMessageEditBox.text = "Typed"
-HardcoreCongratsCustomMessageEditBox.scripts.OnTextChanged(HardcoreCongratsCustomMessageEditBox, true)
-check("typed message saved", HardcoreCongratsDB.customMessage, "Typed")
+check("new option off after an update", HardcoreCongratsDB.waitForCombatEnd, false)
+check("the guild chat too", HardcoreCongratsDB.guildChat, false)
 
 -- First login: defaults, with nothing in them the client cannot write to disk
 login(nil)
@@ -126,7 +124,7 @@ check("missing setting filled", HardcoreCongratsDB.messageType, 1)
 -- Reset
 HardcoreCongratsDB.customMessage = "Bravo!"
 SlashCmdList["HARDWARECONGRATS"]("reset")
-check("reset message", HardcoreCongratsCustomMessageEditBox.text, "Type your custom message here")
+check("reset message", HardcoreCongratsDB.customMessage, "Type your custom message here")
 check("reset position", position(), "1 CENTER CENTER 0 0")
 
 print(failed == 0 and "all passed" or failed .. " failed")

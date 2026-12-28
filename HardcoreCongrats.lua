@@ -1,4 +1,4 @@
-local addonName = ...
+local addonName, ns = ...
 
 -- List of congratulatory messages
 local congratsMessages = {
@@ -40,6 +40,10 @@ messageTypeEnum.WHISPER = 4
 
 local function resetDB()
     HardcoreCongratsDB = {
+        waitForCombatEnd = false, -- see Combat.lua
+        guildChat = false, -- see Guild.lua
+        missed = {}, -- see Missed.lua
+        -- Messages.lua makes the list of messages from the next three
         selectedMessage = congratsMessages[1],
         customMessage = L()["Custom message"] or
             "Type your custom message here",
@@ -56,7 +60,19 @@ end
 -- (see loadSavedSettings)
 resetDB()
 
-local pendingPlayers = {} -- Store players that will be congratulated
+local pendingPlayers = {} -- Store players that will be congratulated, the oldest first
+
+-- What the other files share with this one
+ns.congratsMessages = congratsMessages
+ns.messageTypeEnum = messageTypeEnum
+ns.pendingPlayers = pendingPlayers
+-- Their texts: a language that lacks one shows it in English
+ns.L = setmetatable({}, {
+    __index = function(_, key)
+        return L()[key] or HardcoreCongratsLocalization["enUS"][key]
+    end
+})
+
 local playerNameLabel
 
 local function registerOptionsPanel(panel)
@@ -139,73 +155,34 @@ messageTitle:SetText(
     L()["Choose a congratulation message"] or
         "Choose a congratulation message:")
 
-local randomTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-randomTitle:SetPoint("TOPLEFT", messageTitle, "BOTTOMLEFT", 0,
-                     -22 * (#congratsMessages + 1) + 9)
-randomTitle:SetText(
-    L()["Pick one at random"] or
-        "Pick one at random:")
+-- The list of messages, see Messages.lua
+local messageList = CreateFrame("Frame", nil, panel)
+messageList:SetPoint("TOPLEFT", messageTitle, "BOTTOMLEFT", 0, -10)
+messageList:SetSize(560, 1) -- the list sets its height
 
-local randomCheckbox = CreateFrame("CheckButton",
-                                   "HardcoreCongratsCheckboxRandom", panel,
-                                   "ChatConfigCheckButtonTemplate")
-randomCheckbox:SetPoint("TOPLEFT", randomTitle, "BOTTOMLEFT", 0, -10)
-randomCheckbox.tooltip =
-    L()["Randomly pick a message"] or
-        "Randomly pick a message"
-_G[randomCheckbox:GetName() .. 'Text']:SetText(
-    L()["Random"] or "Random")
-_G[randomCheckbox:GetName() .. 'Text']:SetPoint("LEFT", randomCheckbox,
-                                                "RIGHT", 5, 0)
-
-local customizeTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-customizeTitle:SetPoint("TOPLEFT", randomCheckbox, "BOTTOMLEFT", 0, -20)
-customizeTitle:SetText(
-    L()["Customize text"] or
-        "Define a customized text to be sent")
-
--- Checkbox for Custom Message
-local customMessageCheckbox = CreateFrame("CheckButton",
-                                          "HardcoreCongratsCustomMessageCheckbox",
-                                          panel, "ChatConfigCheckButtonTemplate")
-customMessageCheckbox:SetHitRectInsets(0, 0, 0, 0)
-customMessageCheckbox:SetPoint("TOPLEFT", customizeTitle, "BOTTOMLEFT", 0, -10)
-
--- Textbox (EditBox) for Custom Message
-local customMessageEditBox = CreateFrame("EditBox",
-                                         "HardcoreCongratsCustomMessageEditBox",
-                                         panel, "InputBoxTemplate")
-customMessageEditBox:SetPoint("LEFT", customMessageCheckbox, "RIGHT", 10, 0) -- This positions it to the right of the checkbox
-customMessageEditBox:SetSize(400, 30) -- Adjust dimensions as necessary
-customMessageEditBox:SetAutoFocus(false)
-customMessageEditBox:SetFrameStrata("HIGH")
-customMessageEditBox:SetScript("OnEscapePressed",
-                               function(self) self:ClearFocus() end)
-
-customMessageEditBox:SetScript("OnTextChanged", function(self, userInput)
-    if userInput then HardcoreCongratsDB.customMessage = self:GetText() end
+-- Checkbox to wait for the end of combat, see Combat.lua. In a row like those of
+-- the list, because the template lights up its whole parent.
+local combatRow = CreateFrame("Frame", nil, panel)
+combatRow:SetPoint("TOPLEFT", messageList, "BOTTOMLEFT")
+combatRow:SetSize(560, 26)
+local combatCheckbox = CreateFrame("CheckButton",
+                                   "HardcoreCongratsCombatCheckbox", combatRow,
+                                   "SettingsCheckboxTemplate")
+combatCheckbox:SetPoint("LEFT")
+combatCheckbox:SetHitRectInsets(0, 30 - 560, 0, 0) -- the whole row
+combatCheckbox:SetScript("OnClick", function(self)
+    HardcoreCongratsDB.waitForCombatEnd = self:GetChecked()
 end)
-
-customMessageEditBox:SetScript("OnEditFocusLost", function(self)
-    HardcoreCongratsDB.customMessage = self:GetText()
-end)
-
--- Checkbox for Only Open Whisper
-local openWhisperCheckbox = CreateFrame("CheckButton",
-                                        "HardcoreCongratsOpenWhisperCheckbox",
-                                        panel, "ChatConfigCheckButtonTemplate")
-openWhisperCheckbox:SetPoint("TOPLEFT", customMessageCheckbox, "BOTTOMLEFT", 0,
-                             0)
-_G[openWhisperCheckbox:GetName() .. 'Text']:SetText(
-    L()["Open whisper"] or
-        "Whisper to player (nothing is sent)")
-_G[openWhisperCheckbox:GetName() .. 'Text']:SetPoint("LEFT",
-                                                     openWhisperCheckbox,
-                                                     "RIGHT", 5, 0)
+local combatLabel = combatRow:CreateFontString(nil, "ARTWORK",
+                                               "GameFontHighlight")
+combatLabel:SetPoint("LEFT", 38, 0)
+combatLabel:SetText(
+    L()["Wait for the end of combat"] or
+        "In combat, wait for its end to show the button")
 
 local rememberTimeTitle = panel:CreateFontString(nil, "ARTWORK",
                                                  "GameFontNormal")
-rememberTimeTitle:SetPoint("TOPLEFT", openWhisperCheckbox, "BOTTOMLEFT", 0, -20)
+rememberTimeTitle:SetPoint("TOPLEFT", combatRow, "BOTTOMLEFT", 0, -20)
 rememberTimeTitle:SetText(
     L()["Remember"] or
         "Remember a player for:")
@@ -320,13 +297,12 @@ playerNameLabel:SetScript("OnMouseUp", function(self)
     HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
 end)
 
--- Show the settings that the options panel does not refresh when it opens
-local function applySettings()
+-- Put the button back where the player left it
+local function restorePosition()
     local point, relativePoint, xOfs, yOfs = unpack(
                                                  HardcoreCongratsDB.dragFramePosition)
     dragFrame:ClearAllPoints()
     dragFrame:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
-    customMessageEditBox:SetText(HardcoreCongratsDB.customMessage)
 end
 
 -- Runs on ADDON_LOADED, the first moment the saved variables are there
@@ -339,13 +315,18 @@ local function loadSavedSettings()
     end
     resetDB() -- defaults for the settings an older version did not save
     for key, value in pairs(saved) do HardcoreCongratsDB[key] = value end
-    applySettings()
+    restorePosition()
+    ns.fillMessageList(messageList)
 end
 
 -- Reset all options to default
 local function resetSettingsToDefault()
     resetDB()
-    applySettings()
+    restorePosition()
+    if panel:IsVisible() then -- it fills itself when it shows
+        panel:Hide()
+        panel:Show()
+    end
 
     DEFAULT_CHAT_FRAME:AddMessage(
         L()["Reset information"] or
@@ -361,19 +342,9 @@ instructionLabel:SetText(
         "Shift+click to move\nAlt or Ctrl+click to remove player")
 instructionLabel:Hide()
 
-local function getCongratsMessage()
-    if HardcoreCongratsDB.messageType == messageTypeEnum.RANDOM then
-        return congratsMessages[math.random(#congratsMessages)]
-    elseif HardcoreCongratsDB.messageType == messageTypeEnum.SELECTED then
-        return HardcoreCongratsDB.selectedMessage
-    elseif HardcoreCongratsDB.messageType == messageTypeEnum.CUSTOM then
-        return HardcoreCongratsDB.customMessage
-    end
-end
-
 local function updateButtonAndNameLabelVisibility()
     if #pendingPlayers > 0 then
-        playerNameLabel:SetText(pendingPlayers[#pendingPlayers].name)
+        playerNameLabel:SetText(pendingPlayers[1].name)
         dragFrame:Show()
 
         -- Check if we've shown the instruction before
@@ -387,6 +358,12 @@ local function updateButtonAndNameLabelVisibility()
         dragFrame:Hide()
     end
 end
+ns.updatePopup = updateButtonAndNameLabelVisibility
+
+local function removePlayer(player)
+    tDeleteItem(pendingPlayers, player)
+    updateButtonAndNameLabelVisibility()
+end
 
 -- False when nothing could go out; the chat then says why
 local function sendCongratulation(player)
@@ -397,18 +374,23 @@ local function sendCongratulation(player)
         return false
     end
 
+    local toGuild = ns.goesToGuild(player.name)
     if HardcoreCongratsDB.messageType == messageTypeEnum.WHISPER then
-        ChatFrameUtil.SendTell(player.name)
+        if toGuild then
+            ChatFrameUtil.OpenChat(SLASH_GUILD1 .. " ")
+        else
+            ChatFrameUtil.SendTell(player.name)
+            ns.watchWhisper(player)
+        end
         return true
     end
 
-    local message = getCongratsMessage()
+    local message = ns.getCongratsMessage(player.name)
     -- 255 bytes is also the limit of the game's own chat box
-    if not message:find("%S") or message == L()["Custom message"] or
-        #message > 255 then
+    if not message or #message > 255 then
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["Message refused"] or
-                "Nothing sent: write your custom message in the options, 255 characters at most (an accented letter counts as two).")
+                "Nothing sent: check your messages in the options, 255 characters at most with the names in them (an accented letter counts as two).")
         return false
     end
 
@@ -416,18 +398,37 @@ local function sendCongratulation(player)
         DEFAULT_CHAT_FRAME:AddMessage(string.format(
                                           L()["Debug message"] or
                                               "Debug, nothing sent. %s would have received: %s",
-                                          player.name, message))
+                                          toGuild and ns.L["The guild"] or
+                                              player.name, message))
+    elseif toGuild then
+        C_ChatInfo.SendChatMessage(message, "GUILD")
     else
         C_ChatInfo.SendChatMessage(message, "WHISPER", nil, player.name)
+        ns.watchWhisper(player)
     end
     return true
+end
+ns.sendCongratulation = sendCongratulation
+
+function ns.congratulate(player)
+    -- When nothing went out, the player keeps waiting
+    if not sendCongratulation(player) then return end
+    HardcoreCongratsDB.instructionShown = false
+    removePlayer(player)
+end
+
+function ns.skip(player)
+    local template = L()["Player skipped"] or "%s has been skipped."
+    DEFAULT_CHAT_FRAME:AddMessage(string.format(template, player.name))
+    HardcoreCongratsDB.instructionShown = false
+    removePlayer(player)
 end
 
 -- isTest: a made-up player of the debug button, never whispered nor saved
 -- expires: the end of the wait, in GetTime() seconds, for a countdown
-local function onSystemMessage(msg, isTest)
-    local name = findPlayer(msg)
-    if not name or name == GetUnitName("player", true) then return end
+function ns.addPlayer(name, isTest)
+    if ns.holdPlayer(name, isTest) then return end
+    ns.refreshGuild()
 
     local duration = HardcoreCongratsDB.memoryDuration
     local player = {
@@ -438,10 +439,17 @@ local function onSystemMessage(msg, isTest)
     table.insert(pendingPlayers, player)
     updateButtonAndNameLabelVisibility()
     C_Timer.After(duration, function()
-        tDeleteItem(pendingPlayers, player)
-        updateButtonAndNameLabelVisibility()
+        if not tContains(pendingPlayers, player) then return end
+        removePlayer(player)
+        ns.addMissed(player)
     end)
+end
 
+local function onSystemMessage(msg, isTest)
+    local name = findPlayer(msg)
+    if not name or name == GetUnitName("player", true) then return end
+
+    ns.addPlayer(name, isTest)
     if not isTest then
         localeOutput:SetText(msg) -- Update the EditBox with the extracted server message
         HardcoreCongratsDB.serverMessage = msg
@@ -488,19 +496,12 @@ button:SetScript("OnClick", function(self, buttonName)
         return
     end
 
-    local player = pendingPlayers[#pendingPlayers]
-
     if buttonName == "RightButton" or IsControlKeyDown() or IsAltKeyDown() then
         -- Right-click / Alt+Click / Ctrl+Click skips the player without congratulating.
-        local template = L()["Player skipped"] or "%s has been skipped."
-        DEFAULT_CHAT_FRAME:AddMessage(string.format(template, player.name))
-    elseif not sendCongratulation(player) then
-        return -- Nothing went out: the player keeps waiting.
+        ns.skip(pendingPlayers[1])
+    else
+        ns.congratulate(pendingPlayers[1])
     end
-
-    table.remove(pendingPlayers)
-    updateButtonAndNameLabelVisibility()
-    HardcoreCongratsDB.instructionShown = false
 end)
 -- Shift+click moves the button, like the name above it. Noted at the press,
 -- because Shift is often released before the mouse.
@@ -516,110 +517,6 @@ f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("VARIABLES_LOADED")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:SetScript("OnEvent", onEvent)
-
-local function uncheckAllExcept(exceptIndex, unsetRandomCheckbox,
-                                unsetCustomCheckbox, unsetWhisperCheckbox)
-    for i = 1, #congratsMessages + 1 do
-        if i ~= exceptIndex then
-            local checkbox = _G["HardcoreCongratsCheckbox" .. i]
-            if checkbox then checkbox:SetChecked(false) end
-        end
-    end
-    if unsetRandomCheckbox then randomCheckbox:SetChecked(false) end
-    if unsetCustomCheckbox then
-        HardcoreCongratsCustomMessageCheckbox:SetChecked(false)
-    end
-    if unsetWhisperCheckbox then
-        HardcoreCongratsOpenWhisperCheckbox:SetChecked(false)
-    end
-end
-
--- Creating Checkboxes
-for i, message in ipairs(congratsMessages) do
-    local checkbox = CreateFrame("CheckButton", "HardcoreCongratsCheckbox" .. i,
-                                 panel, "ChatConfigCheckButtonTemplate")
-    checkbox:SetPoint("TOPLEFT", messageTitle, "BOTTOMLEFT", 0, (-19 * i) + 9)
-    checkbox.tooltip = message
-    _G[checkbox:GetName() .. 'Text']:SetText(message)
-    _G[checkbox:GetName() .. 'Text']:SetPoint("LEFT", checkbox, "RIGHT",
-                                              5, 0)
-
-    checkbox.wasChecked = false
-    checkbox:SetScript("OnMouseDown",
-                       function(self) self.wasChecked = self:GetChecked() end)
-
-    checkbox:SetScript("OnClick", function(self)
-        if self.wasChecked then
-            self:SetChecked(false)
-            _G["HardcoreCongratsCheckbox1"]:SetChecked(true)
-            HardcoreCongratsDB.selectedMessage = congratsMessages[1]
-        else
-            uncheckAllExcept(i, true, true, true) -- Also uncheck the other checkboxes
-            HardcoreCongratsDB.selectedMessage = self.tooltip
-        end
-        HardcoreCongratsDB.messageType = messageTypeEnum.SELECTED
-    end)
-
-    -- Check the checkbox for "GG!" by default
-    if i == 1 then checkbox:SetChecked(true) end
-end
-
--- Adapting the position of the next UI element after the checkboxes
-randomTitle:SetPoint("TOPLEFT",
-                     _G["HardcoreCongratsCheckbox" .. (#congratsMessages)],
-                     "BOTTOMLEFT", 0, -10)
-
--- Random checkbox unchecking
-randomCheckbox:SetScript("OnClick", function(self)
-    if self:GetChecked() then
-        uncheckAllExcept(#congratsMessages + 1, false, true, true) -- Uncheck all the message checkboxes
-        HardcoreCongratsDB.messageType = messageTypeEnum.RANDOM
-    else
-        -- If user tries to uncheck the "Random" checkbox, recheck the "GG!" checkbox
-        HardcoreCongratsDB.selectedMessage = congratsMessages[1]
-        _G["HardcoreCongratsCheckbox1"]:SetChecked(true)
-        HardcoreCongratsDB.messageType = messageTypeEnum.SELECTED
-    end
-end)
-
--- Custom checkbox unchecking
-customMessageCheckbox:SetScript("OnClick", function(self)
-    if self:GetChecked() then
-        uncheckAllExcept(#congratsMessages + 1, true, false, true) -- Uncheck all the message checkboxes
-        HardcoreCongratsDB.messageType = messageTypeEnum.CUSTOM
-    else
-        -- If user tries to uncheck the "Random" checkbox, recheck the "GG!" checkbox
-        HardcoreCongratsDB.selectedMessage = congratsMessages[1]
-        _G["HardcoreCongratsCheckbox1"]:SetChecked(true)
-        HardcoreCongratsDB.messageType = messageTypeEnum.SELECTED
-    end
-end)
-
--- Whisper checkbox unchecking
-openWhisperCheckbox:SetScript("OnClick", function(self)
-    if self:GetChecked() then
-        uncheckAllExcept(#congratsMessages + 1, true, true, false) -- Uncheck all the message checkboxes
-        HardcoreCongratsDB.messageType = messageTypeEnum.WHISPER
-    else
-        -- If user tries to uncheck the "Random" checkbox, recheck the "GG!" checkbox
-        HardcoreCongratsDB.selectedMessage = congratsMessages[1]
-        _G["HardcoreCongratsCheckbox1"]:SetChecked(true)
-        HardcoreCongratsDB.messageType = messageTypeEnum.SELECTED
-    end
-end)
-
--- Set the checkbox state based on the saved setting
-for i = 1, #congratsMessages do
-    local checkbox = _G["HardcoreCongratsCheckbox" .. i]
-    if checkbox then
-        checkbox:SetChecked(checkbox.tooltip ==
-                                HardcoreCongratsDB.selectedMessage)
-    end
-end
-
--- Set the random check based on the saved settings
-randomCheckbox:SetChecked(HardcoreCongratsDB.messageType ==
-                              messageTypeEnum.RANDOM)
 
 -- Calculating panel height.
 -- GetTop()/GetBottom() only return valid coordinates once the frame has been
@@ -641,6 +538,7 @@ local function updatePanelHeight()
         optionTab.scrollbar:Show()
     end
 end
+messageList:SetScript("OnSizeChanged", updatePanelHeight)
 
 -- Set the EditBox text based on the saved server message
 localeOutput:SetText(HardcoreCongratsDB.serverMessage)
@@ -655,51 +553,7 @@ panel:SetScript("OnShow", function()
     lastPlayerValue:SetText(findPlayer(HardcoreCongratsDB.serverMessage) or
                                 L()["None"] or "None")
 
-    -- Update the checkboxes based on the saved state
-    if HardcoreCongratsDB.messageType == messageTypeEnum.RANDOM then
-        randomCheckbox:SetChecked(true)
-        for i = 1, #congratsMessages do
-            local checkbox = _G["HardcoreCongratsCheckbox" .. i]
-            if checkbox then
-                checkbox:SetChecked(false) -- Uncheck all message checkboxes if random is selected
-            end
-        end
-        openWhisperCheckbox:SetChecked(false)
-        customMessageCheckbox:SetChecked(false)
-    elseif HardcoreCongratsDB.messageType == messageTypeEnum.WHISPER then
-        openWhisperCheckbox:SetChecked(true)
-        for i = 1, #congratsMessages do
-            local checkbox = _G["HardcoreCongratsCheckbox" .. i]
-            if checkbox then
-                checkbox:SetChecked(false) -- Uncheck all message checkboxes if random is selected
-            end
-        end
-        randomCheckbox:SetChecked(false)
-        customMessageCheckbox:SetChecked(false)
-
-    elseif HardcoreCongratsDB.messageType == messageTypeEnum.CUSTOM then
-        customMessageCheckbox:SetChecked(true)
-        customMessageEditBox:SetText(HardcoreCongratsDB.customMessage)
-        for i = 1, #congratsMessages do
-            local checkbox = _G["HardcoreCongratsCheckbox" .. i]
-            if checkbox then
-                checkbox:SetChecked(false) -- Uncheck all message checkboxes if random is selected
-            end
-        end
-        randomCheckbox:SetChecked(false)
-        openWhisperCheckbox:SetChecked(false)
-    elseif HardcoreCongratsDB.messageType == messageTypeEnum.SELECTED then
-        randomCheckbox:SetChecked(false)
-        openWhisperCheckbox:SetChecked(false)
-        customMessageCheckbox:SetChecked(false)
-        for i = 1, #congratsMessages do
-            local checkbox = _G["HardcoreCongratsCheckbox" .. i]
-            if checkbox then
-                checkbox:SetChecked(checkbox.tooltip ==
-                                        HardcoreCongratsDB.selectedMessage)
-            end
-        end
-    end
+    combatCheckbox:SetChecked(HardcoreCongratsDB.waitForCombatEnd)
 
     -- Update dropdown list
     UIDropDownMenu_SetText(memoryDurationDropdown,
@@ -742,6 +596,7 @@ SLASH_HARDWARECONGRATS2 = "/hccongrats" -- the only name up to 2.3
 SlashCmdList["HARDWARECONGRATS"] = function(msg)
     if msg == "list" then
         warnIfAnnouncementsOff()
+        ns.listMissed()
         -- Check if there are any players in the list
         if #pendingPlayers == 0 then
             DEFAULT_CHAT_FRAME:AddMessage(
@@ -767,6 +622,8 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
         else
             debugButton:Show()
         end
+    elseif msg:find("^debug .") then -- with a name, that of a guild member for example
+        onSystemMessage(announcement:format(msg:sub(7), 60), true)
     else
         warnIfAnnouncementsOff()
         DEFAULT_CHAT_FRAME:AddMessage(
@@ -774,7 +631,7 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
                 "/hcc debug - Displays the debug button.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats list instruction"] or
-                "/hcc list - Displays list of players awaiting congratulations.")
+                "/hcc list - Displays the players awaiting congratulations, and those you missed.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats reset instruction"] or
                 "/hcc reset - Resets the addon to default options.")
