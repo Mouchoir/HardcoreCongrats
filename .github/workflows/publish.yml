@@ -42,8 +42,9 @@ env:
   CURSEFORGE_BASE_URL: https://wow.curseforge.com
   CURSEFORGE_PROJECT_ID: "912849"
   # Each TOC listed here maps its Interface number to a game version on
-  # CurseForge and on Wago.
-  PUBLISH_TOCS: HardcoreCongrats.toc HardcoreCongrats_Camelot.toc
+  # CurseForge and on Wago. Forever is not released yet: its TOC,
+  # HardcoreCongrats_Camelot.toc, joins this line the day it is.
+  PUBLISH_TOCS: HardcoreCongrats.toc
   # The Wago Addons project; the upload needs the WAGO_API_TOKEN secret too.
   WAGO_PROJECT_ID: ZKbq7d61
 
@@ -104,6 +105,10 @@ jobs:
             --exclude='*.zip' \
             --exclude='dist/' \
             "${ADDON_SOURCE}/" "dist/${ADDON_NAME}/"
+          # A TOC that PUBLISH_TOCS does not list stays out of the zip.
+          for toc in "dist/${ADDON_NAME}"/*.toc; do
+            [[ " ${PUBLISH_TOCS} " == *" ${toc##*/} "* ]] || rm "$toc"
+          done
           (cd dist && zip -r "${ADDON_NAME}-${TAG}.zip" "${ADDON_NAME}")
 
           # The release assets Wago Addons imports. One flavour: the zip as is.
