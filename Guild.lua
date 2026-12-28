@@ -11,8 +11,8 @@ end
 
 -- True when the message for this player goes to the guild chat. A rank that
 -- cannot write there whispers, as to anyone else.
-function ns.goesToGuild(name)
-    return HardcoreCongratsDB.guildChat and
-               C_GuildInfo.CanSpeakInGuildChat() and
-               C_GuildInfo.MemberExistsByName(name)
+function ns.goesToGuild(player)
+    if not HardcoreCongratsDB.guildChat then return false end
+    return player.isTest == "guild" or C_GuildInfo.CanSpeakInGuildChat() and
+               C_GuildInfo.MemberExistsByName(player.name)
 end

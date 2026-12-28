@@ -27,7 +27,8 @@ local guild -- its members, unknown to the game until it asks for the list
 local lockdown -- Forever forbids addon chat in instances
 
 local function newFrame(name, parent)
-    local frame = {scripts = {}, events = {}, shown = true}
+    local frame = {scripts = {}, events = {}, shown = true, children = {}}
+    if parent then table.insert(parent.children, frame) end
     setmetatable(frame, {__index = function(_, key)
         -- Any other widget method does nothing; other fields are nil
         if key:match("^[A-Z]") then return function() end end
@@ -46,9 +47,18 @@ local function newFrame(name, parent)
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:Show() self.shown = true end
     function frame:Hide()
-        local wasShown = self.shown
+        if not self.shown then return end
         self.shown = false
-        if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
+        self:OnHide()
+    end
+    function frame:OnHide() -- what is inside goes with it
+        if self.scripts.OnHide then self.scripts.OnHide(self) end
+        for _, child in ipairs(self.children) do
+            if child.shown then child:OnHide() end
+        end
+    end
+    function frame:SetShown(shown)
+        if shown then self:Show() else self:Hide() end
     end
     function frame:IsShown() return self.shown end
     function frame:IsVisible() return self.shown end
@@ -61,8 +71,11 @@ local function newFrame(name, parent)
     function frame:StopMovingOrSizing() self.moving = false end
     function frame:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
     function frame:GetWidth() return 600 end
-    function frame:GetHeight() return 700 end
+    function frame:GetTextWidth() return 80 end
+    function frame:GetStringWidth() return 80 end
+    function frame:GetUnboundedStringWidth() return 80 end
     function frame:CreateFontString(fontName) return newFrame(fontName, self) end
+    function frame:CreateTexture() return newFrame(nil, self) end
     if name then _G[name] = frame end
     return frame
 end
@@ -72,12 +85,6 @@ function CreateFrame(kind, name, parent)
     if kind == "EditBox" then
         frame.Left, frame.Middle, frame.Right = newFrame(), newFrame(), newFrame()
     end
-    if name then
-        for _, child in ipairs({"Text", "ScrollBar", "ScrollBarScrollUpButton",
-                                "ScrollBarScrollDownButton"}) do
-            newFrame(name .. child, frame)
-        end
-    end
     table.insert(frames, frame)
     return frame
 end
@@ -86,9 +93,11 @@ UIParent = newFrame("UIParent")
 DEFAULT_CHAT_FRAME = {AddMessage = function(_, text) table.insert(chat, text) end}
 SlashCmdList = {}
 unpack = unpack or table.unpack
-for _, name in ipairs({"SetWidth", "SetText", "Initialize", "AddButton"}) do
-    _G["UIDropDownMenu_" .. name] = function() end
-end
+GameTooltip = {IsOwned = function() return false end}
+ScrollUtil = {InitScrollFrameWithScrollBar = function() end}
+MinimalSliderWithSteppersMixin = {Event = {}, Label = {Right = 2}}
+SETTINGS_DEFAULTS = "Defaults"
+function InCombatLockdown() return false end
 function IsShiftKeyDown() return heldKey == "SHIFT" end
 function IsControlKeyDown() return heldKey == "CTRL" end
 function IsAltKeyDown() return heldKey == "ALT" end
@@ -113,10 +122,11 @@ ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
 function GetRealmName() return realm end
 Settings = {
     RegisterCanvasLayoutCategory = function()
-        category = {ID = 7}
+        category = {ID = 7, GetID = function(self) return self.ID end}
         return category
     end,
     RegisterAddOnCategory = function() end,
+    OpenToCategory = function() end,
 }
 
 function GetTime() return now end
@@ -152,7 +162,7 @@ ChatFrameUtil = {
     SendTell = function(name) openedWhisper = name end,
     OpenChat = function(text) openedChat = text end,
 }
-SLASH_GUILD1 = "/g"
+SLASH_GUILD1, GUILD = "/g", "Guild"
 C_GuildInfo = {
     GuildRoster = function()
         guild.asked = guild.asked + 1
@@ -220,10 +230,6 @@ end
 
 local function command(text) SlashCmdList["HARDWARECONGRATS"](text) end
 local function waiting() return HardcoreCongratsDragFrame:IsShown() end
-local function lastPlayer()
-    HardcoreCongratsConfigPanel.scripts.OnShow(HardcoreCongratsConfigPanel)
-    return HardcoreCongratsConfigPanelLastPlayer.text
-end
 
 local failed = 0
 local function check(label, got, expected)
@@ -389,17 +395,6 @@ for _, messageType in ipairs({1, 4}) do
         check("lockdown: reason given", #chat, 1)
     end)
 end
-
-scenario("last player", function()
-    login({saved = {serverMessage = "Ann has reached level 60!"}})
-    check("last player after a login", lastPlayer(), "Ann")
-    announce("Bob")
-    announce("Carl")
-    click()
-    check("last player is the newest, congratulated or not", lastPlayer(), "Carl")
-    login({})
-    check("no player yet", lastPlayer(), "None")
-end)
 
 scenario("game option", function()
     login({optionOff = true})
@@ -656,6 +651,11 @@ for _, forever in ipairs({false, true}) do
         check("guild member: not the whisper", openedWhisper, nil)
         click()
         check("someone else: the whisper opens", openedWhisper, "Ann")
+        SLASH_GUILD1 = "/h" -- in Spanish, where /g is not the first one
+        announce(name)
+        click()
+        SLASH_GUILD1 = "/g"
+        check("guild member: the command of the game's language", openedChat, "/h ")
         check("nothing sent", #whispers, 0)
     end)
 
@@ -666,11 +666,11 @@ for _, forever in ipairs({false, true}) do
         click()
         check("debug with a name: nothing sent", #whispers, 0)
         check("debug with a name: a guild member", chat[#chat]:match("nothing sent%. (.+)"),
-              "The guild would have received: GG!")
+              name .. " would have received in the guild chat: GG!")
         command("debug Ann")
         click()
         check("debug with a name: someone else", chat[#chat]:match("nothing sent%. (.+)"),
-              "Ann would have received: GG!")
+              "Ann would have received by whisper: GG!")
     end)
 end
 
@@ -698,6 +698,45 @@ scenario("missed debug player", function()
     clickLink(missed()[2])
     check("debug: missed, nothing sent", #whispers, 0)
     check("debug: missed, message shown", (chat[#chat] or ""):match("GG!"), "GG!")
+end)
+
+scenario("debug guild member", function()
+    local function pressGuildDebug()
+        HardcoreCongratsGuildDebugButton.scripts.OnClick(HardcoreCongratsGuildDebugButton)
+    end
+    local function received() return (chat[#chat] or ""):match("would have received (.+)") end
+
+    login({saved = {guildChat = true, waitForCombatEnd = true}})
+    guild.canSpeak = false -- a character without a guild can try too
+    pressGuildDebug()
+    click()
+    check("debug guild member: message", received(), "in the guild chat: GG!")
+    pressDebug()
+    click()
+    check("debug player, guild option on: message", received(), "by whisper: GG!")
+    fire("PLAYER_REGEN_DISABLED")
+    pressGuildDebug()
+    fire("PLAYER_REGEN_ENABLED")
+    wait(11)
+    clickLink(missed()[2])
+    check("debug guild member: after a fight, then missed", received(), "in the guild chat: GG!")
+
+    HardcoreCongratsDB.messageType = 4
+    pressGuildDebug()
+    click()
+    check("debug guild member, no message ticked: guild chat", openedChat, "/g ")
+    check("debug guild member, no message ticked: no whisper", openedWhisper, nil)
+    openedChat = nil
+    pressDebug()
+    click()
+    check("debug player, no message ticked: whisper", openedWhisper ~= nil, true)
+    check("debug player, no message ticked: no guild chat", openedChat, nil)
+
+    HardcoreCongratsDB.messageType, HardcoreCongratsDB.guildChat = 2, false
+    pressGuildDebug()
+    click()
+    check("debug guild member, guild option off: message", received(), "by whisper: GG!")
+    check("debug guild member: nothing sent", #whispers, 0)
 end)
 
 scenario("end of combat", function()

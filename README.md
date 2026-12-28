@@ -6,31 +6,34 @@ Those who manage to reach the maximum level deserve a little recognition!
 
 HardcoreCongrats is a WoW add-on that lets you congratulate the valiant warriors who have achieved this achievement.
 
-*Keep in mind that lost of player reach level 60 while appearing off-line, so the game won't let you whisper them!*
+*Keep in mind that lots of players reach level 60 while appearing off-line, so the game won't let you whisper them!*
 
 Here's a little preview of what it looks like :
 
 
-![enter image description here](https://media.discordapp.net/attachments/157405815429529601/1151595800888086649/image.png)
+<img src="docs/list.png" width="672" alt="Three players just reached level 60: each has a button to congratulate, a cross to skip, and a bar for the time left">
+
+<img src="docs/options.png" width="859" alt="The options: your own list of messages, how long a player stays on screen, and an example of the list">
 
 ## Features
 
 - Automatically retrieves the names of people reaching level 60
-- Opens a button to send a private message to congratulate the player
-- Keep your own list of messages and tick the ones you like: with several ticked, each player gets one of them at random
-- **Shift + click** to move the congratulation button where you want it to be
-- **Alt + click** or **Ctrl + click** on the button to remove the player from the congratulate list
-- The button goes away after a certain amount of time
+- **NEW:** Lists them on screen, each with a button that sends a private message to congratulate the player
+- **NEW:** Keep your own list of messages and tick the ones you like: with several ticked, each player gets one of them at random
+- **Shift + drag** to move the list where you want it to be
+- **Right-click**, or the cross, to remove a player from the list without congratulating (**Alt + click** and **Ctrl + click** work too)
+- Each player leaves the list after a time you choose, shown by a bar under the name
 - **NEW:** Nobody is lost: `/hcc list` shows the players you missed, or who were offline, each with a link to congratulate them
 - **NEW:** Names in your messages: `<name>` is the player, `<me>` your character
-- **NEW:** An option to wait for the end of combat to show the button
+- **NEW:** An option to wait for the end of combat to show the list
 - **NEW:** An option to congratulate the members of your guild in the guild chat
 - **NEW:** Two key bindings, to congratulate or to skip a player
-- **NEW:** Possibility to open whisper chatbox and let you type the message you want
+- Possibility to open whisper chatbox and let you type the message you want
 - Multi-language support
 - Finds the level 60 announcement in every language of the game
 - Automatically fetches the server alert message for easy localization
-- /hcc to display the add-on information
+- /hcc to open the options, where a button shows an example of the list
+- /hcc help to display the other commands
 
 ## Download
 ![GitHub all releases](https://img.shields.io/github/downloads/Mouchoir/HardcoreCongrats/total?label=GitHub&link=https%3A%2F%2Fgithub.com%2FMouchoir%2FHardcoreCongrats%2Freleases)
@@ -71,7 +74,7 @@ With no message ticked, the button opens the whisper window, and you write to th
 
 With the guild option ticked, a member of your guild is congratulated in the guild chat instead. Put `<name>` in your messages, so that everyone knows who they are for.
 
-To try your settings, type `/hcc debug` followed by a name, for example that of a guild member. Nothing is sent.
+To try your settings, type `/hcc debug`: one button shows a made-up player, the other a made-up member of your guild. Add a name, as in `/hcc debug Thrall`, to see if the game finds that player in your guild. Nothing is sent: the chat tells you what the player would have received, and how.
 
 ## Roadmap
 

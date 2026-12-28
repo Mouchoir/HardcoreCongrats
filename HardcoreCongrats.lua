@@ -51,7 +51,7 @@ local function resetDB()
         serverMessage = L()["Awaiting for someone to reach level 60..."] or
             "Awaiting for someone to reach level 60...",
         memoryDuration = 10, -- Default to 10 seconds
-        dragFramePosition = {"CENTER", "CENTER", 0, 0},
+        dragFramePosition = {"TOP", "TOP", 0, -20},
         instructionShown = true
     }
 end
@@ -73,238 +73,6 @@ ns.L = setmetatable({}, {
     end
 })
 
-local playerNameLabel
-
-local function registerOptionsPanel(panel)
-    if Settings and Settings.RegisterCanvasLayoutCategory and
-        Settings.RegisterAddOnCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel,
-                                                               "HardcoreCongrats")
-        Settings.RegisterAddOnCategory(category)
-    elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(panel)
-    end
-end
-
--- Option tab
-local optionTab = CreateFrame("Frame", "HardcoreCongratsOptionTab")
-optionTab.name = "HardcoreCongrats"
-optionTab:SetSize(600, 700);
-registerOptionsPanel(optionTab)
-
--- ScrollFrame
-optionTab.scrollframe = CreateFrame("ScrollFrame",
-                                    "HardcoreCongratsScrollframe", optionTab,
-                                    "UIPanelScrollFrameTemplate");
--- optionTab.scrollchild = CreateFrame("Frame");
-
-local scrollbarName = optionTab.scrollframe:GetName()
-optionTab.scrollbar = _G[scrollbarName .. "ScrollBar"];
-optionTab.scrollupbutton = _G[scrollbarName .. "ScrollBarScrollUpButton"];
-optionTab.scrolldownbutton = _G[scrollbarName .. "ScrollBarScrollDownButton"];
-
-optionTab.scrollupbutton:ClearAllPoints();
-optionTab.scrollupbutton:SetPoint("TOPRIGHT", optionTab.scrollframe, "TOPRIGHT",
-                                  -2, -2);
-
-optionTab.scrolldownbutton:ClearAllPoints();
-optionTab.scrolldownbutton:SetPoint("BOTTOMRIGHT", optionTab.scrollframe,
-                                    "BOTTOMRIGHT", -2, 2);
-
-optionTab.scrollbar:ClearAllPoints();
-optionTab.scrollbar:SetPoint("TOP", optionTab.scrollupbutton, "BOTTOM", 0, -2);
-optionTab.scrollbar:SetPoint("BOTTOM", optionTab.scrolldownbutton, "TOP", 0, 2);
-
-optionTab.scrollframe:SetAllPoints(optionTab);
-
--- Configuration panel
-local panel = CreateFrame("Frame", "HardcoreCongratsConfigPanel", optionTab)
-optionTab.scrollframe:SetScrollChild(panel);
-panel:SetAllPoints(optionTab.scrollframe);
-
--- Create FontString for Detected Locale
-local detectedLocaleLabel = panel:CreateFontString(nil, "ARTWORK",
-                                                   "GameFontNormal")
-detectedLocaleLabel:SetPoint("TOPLEFT", 16, -16)
-detectedLocaleLabel:SetText(
-    L()["Detected Locale"] or
-        "Detected Locale:")
-
-local detectedLocaleValue = panel:CreateFontString(
-                                "HardcoreCongratsConfigPanelDetectedLocale",
-                                "ARTWORK", "GameFontWhite")
-detectedLocaleValue:SetPoint("TOPLEFT", detectedLocaleLabel, "BOTTOMLEFT", 0,
-                             -10)
-
--- Create FontString for Last Player
-local lastPlayerLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-lastPlayerLabel:SetPoint("TOPLEFT", detectedLocaleValue, "BOTTOMLEFT", 0, -20)
-lastPlayerLabel:SetText(
-    L()["Last player to reach 60"] or
-        "Last player to reach 60:")
-
-local lastPlayerValue = panel:CreateFontString(
-                            "HardcoreCongratsConfigPanelLastPlayer", "ARTWORK",
-                            "GameFontWhite")
-lastPlayerValue:SetPoint("TOPLEFT", lastPlayerLabel, "BOTTOMLEFT", 0, -10)
-
--- Add titles
-local messageTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-messageTitle:SetPoint("TOPLEFT", lastPlayerValue, "BOTTOMLEFT", 0, -20)
-messageTitle:SetText(
-    L()["Choose a congratulation message"] or
-        "Choose a congratulation message:")
-
--- The list of messages, see Messages.lua
-local messageList = CreateFrame("Frame", nil, panel)
-messageList:SetPoint("TOPLEFT", messageTitle, "BOTTOMLEFT", 0, -10)
-messageList:SetSize(560, 1) -- the list sets its height
-
--- Checkbox to wait for the end of combat, see Combat.lua. In a row like those of
--- the list, because the template lights up its whole parent.
-local combatRow = CreateFrame("Frame", nil, panel)
-combatRow:SetPoint("TOPLEFT", messageList, "BOTTOMLEFT")
-combatRow:SetSize(560, 26)
-local combatCheckbox = CreateFrame("CheckButton",
-                                   "HardcoreCongratsCombatCheckbox", combatRow,
-                                   "SettingsCheckboxTemplate")
-combatCheckbox:SetPoint("LEFT")
-combatCheckbox:SetHitRectInsets(0, 30 - 560, 0, 0) -- the whole row
-combatCheckbox:SetScript("OnClick", function(self)
-    HardcoreCongratsDB.waitForCombatEnd = self:GetChecked()
-end)
-local combatLabel = combatRow:CreateFontString(nil, "ARTWORK",
-                                               "GameFontHighlight")
-combatLabel:SetPoint("LEFT", 38, 0)
-combatLabel:SetText(
-    L()["Wait for the end of combat"] or
-        "In combat, wait for its end to show the button")
-
-local rememberTimeTitle = panel:CreateFontString(nil, "ARTWORK",
-                                                 "GameFontNormal")
-rememberTimeTitle:SetPoint("TOPLEFT", combatRow, "BOTTOMLEFT", 0, -20)
-rememberTimeTitle:SetText(
-    L()["Remember"] or
-        "Remember a player for:")
-
--- Dropdown for memory duration
-local memoryDurations = {5, 10, 30, 60, 120, 300} -- Durations in seconds
-local memoryDurationDropdown = CreateFrame("Frame",
-                                           "HardcoreCongratsMemoryDurationDropdown",
-                                           panel, "UIDropDownMenuTemplate")
-memoryDurationDropdown:SetPoint("TOPLEFT", rememberTimeTitle, "BOTTOMLEFT", -16,
-                                -10)
-UIDropDownMenu_SetWidth(memoryDurationDropdown, 150)
-UIDropDownMenu_SetText(memoryDurationDropdown,
-                       (HardcoreCongratsDB.memoryDuration) .. " " ..
-                           (L()["Seconds"] or
-                               "sec."))
-
-UIDropDownMenu_Initialize(memoryDurationDropdown, function()
-    for _, duration in ipairs(memoryDurations) do
-        local info = UIDropDownMenu_CreateInfo()
-        info.text = (duration) .. " " ..
-                        (L()["Seconds"] or
-                            "sec.")
-        info.value = duration
-        info.func = function()
-            HardcoreCongratsDB.memoryDuration = duration
-            UIDropDownMenu_SetText(memoryDurationDropdown, info.text)
-        end
-        UIDropDownMenu_AddButton(info)
-    end
-end)
-
-local serverMessageTitle = panel:CreateFontString(nil, "ARTWORK",
-                                                  "GameFontNormal")
-serverMessageTitle:SetPoint("TOPLEFT", memoryDurationDropdown, "BOTTOMLEFT", 16,
-                            -20)
-serverMessageTitle:SetText(
-    L()["Event server message"] or
-        "Event server message")
-
--- Create an InputBox
-local localeOutput = CreateFrame("EditBox", "HardcoreCongratsLocaleOutput",
-                                 panel, "InputBoxTemplate")
-localeOutput:SetPoint("TOPLEFT", serverMessageTitle, "BOTTOMLEFT", 0, -10)
-localeOutput:SetSize(400, 100)
-localeOutput:SetMultiLine(true)
-localeOutput:SetAutoFocus(false)
-localeOutput:SetText(
-    L()["Awaiting for someone to reach level 60..."] or
-        "Awaiting for someone to reach level 60...")
-localeOutput:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-
--- Create FontString for Localization Note
-local localizationNoteLabel = panel:CreateFontString(nil, "ARTWORK",
-                                                     "GameFontNormalSmall")
-localizationNoteLabel:SetWidth(localeOutput:GetWidth()) -- Set width to match the width of the localeOutput textbox
-localizationNoteLabel:SetWordWrap(true) -- Enable word wrapping
-localizationNoteLabel:SetJustifyH("LEFT") -- Align text to the left
-localizationNoteLabel:SetPoint("TOPLEFT", localeOutput, "BOTTOMLEFT", 0, -20)
-localizationNoteLabel:SetText(
-    L()["Localization Note"] or
-        "Copy/paste this to create the localization file in your own language since Blizzard sometimes uses special characters such as non-breakable spaces. Then replace the character's name with %s and 60 with %d.")
-
--- Create a frame to group the button and the player name label
-local dragFrame = CreateFrame("Frame", "HardcoreCongratsDragFrame", UIParent)
-dragFrame:SetSize(150, 60) -- The combined size of the button and the name label
-dragFrame:SetPoint("CENTER", UIParent, "CENTER") -- Initial position
-dragFrame:Hide()
-
--- Make the frame movable
-dragFrame:SetMovable(true)
--- Make the dragFrame receive mouse events
-dragFrame:EnableMouse(true)
-
-dragFrame:SetFrameStrata("HIGH") -- This ensures the dragFrame is above the button
-dragFrame:RegisterForDrag("LeftButton")
-dragFrame:SetScript("OnMouseDown", function(self, button)
-    if button == "LeftButton" and IsShiftKeyDown() then self:StartMoving() end
-end)
-
-dragFrame:SetScript("OnMouseUp", function(self)
-    self:StopMovingOrSizing()
-    -- Save the position for future sessions
-    local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
-    HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
-end)
-
--- The wait can end while the button is being moved
-dragFrame:SetScript("OnHide", dragFrame:GetScript("OnMouseUp"))
-
-dragFrame:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    -- Save the position for future sessions
-    local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
-    HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
-end)
-
--- Create playerNameLabel
-playerNameLabel = dragFrame:CreateFontString(nil, "OVERLAY",
-                                             "GameFontNormalLarge")
-playerNameLabel:SetPoint("CENTER", dragFrame, "TOP", 0, 5)
-playerNameLabel:EnableMouse(true)
-playerNameLabel:SetScript("OnMouseDown", function(self, button)
-    if button == "LeftButton" and IsShiftKeyDown() then
-        self:GetParent():StartMoving()
-    end
-end)
-playerNameLabel:SetScript("OnMouseUp", function(self)
-    self:GetParent():StopMovingOrSizing()
-    -- Save the position for future sessions
-    local point, _, relativePoint, xOfs, yOfs = self:GetParent():GetPoint()
-    HardcoreCongratsDB.dragFramePosition = {point, relativePoint, xOfs, yOfs}
-end)
-
--- Put the button back where the player left it
-local function restorePosition()
-    local point, relativePoint, xOfs, yOfs = unpack(
-                                                 HardcoreCongratsDB.dragFramePosition)
-    dragFrame:ClearAllPoints()
-    dragFrame:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
-end
-
 -- Runs on ADDON_LOADED, the first moment the saved variables are there
 local function loadSavedSettings()
     local saved = HardcoreCongratsDB
@@ -315,54 +83,23 @@ local function loadSavedSettings()
     end
     resetDB() -- defaults for the settings an older version did not save
     for key, value in pairs(saved) do HardcoreCongratsDB[key] = value end
-    restorePosition()
-    ns.fillMessageList(messageList)
+    ns.restorePosition()
 end
 
 -- Reset all options to default
-local function resetSettingsToDefault()
+function ns.resetSettingsToDefault()
     resetDB()
-    restorePosition()
-    if panel:IsVisible() then -- it fills itself when it shows
-        panel:Hide()
-        panel:Show()
-    end
+    ns.restorePosition()
+    ns.refreshOptions()
 
     DEFAULT_CHAT_FRAME:AddMessage(
         L()["Reset information"] or
             "HardcoreCongrats settings have been reset to default.")
 end
 
--- Instructions under the first congratulate button
-local instructionLabel = dragFrame:CreateFontString(nil, "OVERLAY",
-                                                    "GameFontNormalSmall")
-instructionLabel:SetPoint("CENTER", dragFrame, "CENTER", 0, -35)
-instructionLabel:SetText(
-    L()["Shift+click instruction"] or
-        "Shift+click to move\nAlt or Ctrl+click to remove player")
-instructionLabel:Hide()
-
-local function updateButtonAndNameLabelVisibility()
-    if #pendingPlayers > 0 then
-        playerNameLabel:SetText(pendingPlayers[1].name)
-        dragFrame:Show()
-
-        -- Check if we've shown the instruction before
-        if HardcoreCongratsDB.instructionShown then
-            instructionLabel:Show()
-        else
-            instructionLabel:Hide()
-        end
-    else
-        playerNameLabel:SetText("")
-        dragFrame:Hide()
-    end
-end
-ns.updatePopup = updateButtonAndNameLabelVisibility
-
 local function removePlayer(player)
     tDeleteItem(pendingPlayers, player)
-    updateButtonAndNameLabelVisibility()
+    ns.updatePopup()
 end
 
 -- False when nothing could go out; the chat then says why
@@ -374,7 +111,7 @@ local function sendCongratulation(player)
         return false
     end
 
-    local toGuild = ns.goesToGuild(player.name)
+    local toGuild = ns.goesToGuild(player)
     if HardcoreCongratsDB.messageType == messageTypeEnum.WHISPER then
         if toGuild then
             ChatFrameUtil.OpenChat(SLASH_GUILD1 .. " ")
@@ -395,11 +132,8 @@ local function sendCongratulation(player)
     end
 
     if player.isTest then
-        DEFAULT_CHAT_FRAME:AddMessage(string.format(
-                                          L()["Debug message"] or
-                                              "Debug, nothing sent. %s would have received: %s",
-                                          toGuild and ns.L["The guild"] or
-                                              player.name, message))
+        local text = ns.L[toGuild and "Debug message guild" or "Debug message"]
+        DEFAULT_CHAT_FRAME:AddMessage(text:format(player.name, message))
     elseif toGuild then
         C_ChatInfo.SendChatMessage(message, "GUILD")
     else
@@ -424,8 +158,9 @@ function ns.skip(player)
     removePlayer(player)
 end
 
--- isTest: a made-up player of the debug button, never whispered nor saved
--- expires: the end of the wait, in GetTime() seconds, for a countdown
+-- isTest: a made-up player, never whispered nor saved; "guild" makes it a member
+-- of my guild
+-- expires: the end of the wait, in GetTime() seconds, for the time bar
 function ns.addPlayer(name, isTest)
     if ns.holdPlayer(name, isTest) then return end
     ns.refreshGuild()
@@ -437,7 +172,7 @@ function ns.addPlayer(name, isTest)
         expires = GetTime() + duration
     }
     table.insert(pendingPlayers, player)
-    updateButtonAndNameLabelVisibility()
+    ns.updatePopup()
     C_Timer.After(duration, function()
         if not tContains(pendingPlayers, player) then return end
         removePlayer(player)
@@ -451,8 +186,8 @@ local function onSystemMessage(msg, isTest)
 
     ns.addPlayer(name, isTest)
     if not isTest then
-        localeOutput:SetText(msg) -- Update the EditBox with the extracted server message
         HardcoreCongratsDB.serverMessage = msg
+        ns.showServerMessage()
     end
 end
 
@@ -477,93 +212,12 @@ local function onEvent(_, event, msg)
     end
 end
 
--- Button to send the congratulation
-local button = CreateFrame("Button", "HardcoreCongratsButton", dragFrame,
-                           "UIPanelButtonTemplate")
-button:SetPoint("CENTER", dragFrame, "CENTER")
-button:SetSize(150, 30)
-button:SetText(L()["Congratulate"] or
-                   "Congratulate!")
-button:Show()
--- Register both buttons so right-click also fires OnClick. The default only
--- registers left-clicks, which is why right-click on the button did nothing.
-button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-button:SetScript("OnClick", function(self, buttonName)
-    if buttonName ~= "LeftButton" and buttonName ~= "RightButton" then return end
-    if #pendingPlayers == 0 then return end
-    if self.isMoving then -- this click only ends a move, see OnMouseDown
-        self.isMoving = false
-        return
-    end
-
-    if buttonName == "RightButton" or IsControlKeyDown() or IsAltKeyDown() then
-        -- Right-click / Alt+Click / Ctrl+Click skips the player without congratulating.
-        ns.skip(pendingPlayers[1])
-    else
-        ns.congratulate(pendingPlayers[1])
-    end
-end)
--- Shift+click moves the button, like the name above it. Noted at the press,
--- because Shift is often released before the mouse.
-button:HookScript("OnMouseDown", function(self, buttonName)
-    self.isMoving = buttonName == "LeftButton" and IsShiftKeyDown()
-    if self.isMoving then dragFrame:StartMoving() end
-end)
-button:HookScript("OnMouseUp", playerNameLabel:GetScript("OnMouseUp"))
-
 -- Register for the chat message event
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("VARIABLES_LOADED")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:SetScript("OnEvent", onEvent)
-
--- Calculating panel height.
--- GetTop()/GetBottom() only return valid coordinates once the frame has been
--- laid out on screen. With the modern Settings API the options panel is hidden
--- at load, so we set a safe fallback size now and recompute the real height the
--- first time the panel is shown (see OnShow below).
-panel:SetSize(optionTab.scrollframe:GetWidth() or 600, 700)
-
-local function updatePanelHeight()
-    local top = detectedLocaleLabel:GetTop()
-    local bottom = localizationNoteLabel:GetBottom()
-    if not (top and bottom) then return end -- Not laid out yet, try again later
-
-    local panelHeight = top - bottom + 30 -- Added a margin of 30 for safety
-    panel:SetSize(optionTab.scrollframe:GetWidth(), panelHeight)
-    if panel:GetHeight() <= optionTab:GetHeight() then
-        optionTab.scrollbar:Hide()
-    else
-        optionTab.scrollbar:Show()
-    end
-end
-messageList:SetScript("OnSizeChanged", updatePanelHeight)
-
--- Set the EditBox text based on the saved server message
-localeOutput:SetText(HardcoreCongratsDB.serverMessage)
-
-panel:SetScript("OnShow", function()
-    -- Now that the panel is visible its frame rects are valid, so we can
-    -- compute the real scroll height.
-    updatePanelHeight()
-
-    -- Update locale values
-    detectedLocaleValue:SetText(GetLocale())
-    lastPlayerValue:SetText(findPlayer(HardcoreCongratsDB.serverMessage) or
-                                L()["None"] or "None")
-
-    combatCheckbox:SetChecked(HardcoreCongratsDB.waitForCombatEnd)
-
-    -- Update dropdown list
-    UIDropDownMenu_SetText(memoryDurationDropdown,
-                           (HardcoreCongratsDB.memoryDuration) .. " " ..
-                               (L()["Seconds"] or
-                                   "sec."))
-
-    -- Update the EditBox text based on the saved server message
-    localeOutput:SetText(HardcoreCongratsDB.serverMessage)
-end)
 
 -- START OF DEBUG BUTTON LOGIC: This section is meant for debugging
 local function getRandomPlayer()
@@ -577,6 +231,12 @@ local function getRandomPlayer()
     return names[math.random(#names)]
 end
 
+-- A made-up player, to see the list without waiting for a level 60
+local function addTestPlayer(isTest)
+    onSystemMessage(announcement:format(getRandomPlayer(), 60), isTest)
+end
+function ns.addTestPlayer() addTestPlayer(true) end
+
 -- DEBUG Button Creation
 local debugButton = CreateFrame("Button", "HardcoreCongratsDebugButton",
                                 UIParent, "UIPanelButtonTemplate")
@@ -584,9 +244,16 @@ debugButton:SetSize(100, 30)
 debugButton:SetPoint("CENTER", 0, 350)
 debugButton:SetText("DEBUG")
 debugButton:Hide()
-debugButton:SetScript("OnClick", function()
-    onSystemMessage(announcement:format(getRandomPlayer(), 60), true)
-end)
+debugButton:SetScript("OnClick", ns.addTestPlayer)
+
+-- Beside it, and shown with it: a made-up member of my guild
+local guildDebugButton = CreateFrame("Button",
+                                     "HardcoreCongratsGuildDebugButton",
+                                     debugButton, "UIPanelButtonTemplate")
+guildDebugButton:SetSize(150, 30)
+guildDebugButton:SetPoint("LEFT", debugButton, "RIGHT", 5, 0)
+guildDebugButton:SetText("DEBUG (" .. GUILD .. ")")
+guildDebugButton:SetScript("OnClick", function() addTestPlayer("guild") end)
 -- END OF DEBUG BUTTON LOGIC
 
 -- START OF THE SLASH COMMAND
@@ -594,7 +261,10 @@ end)
 SLASH_HARDWARECONGRATS1 = "/hcc"
 SLASH_HARDWARECONGRATS2 = "/hccongrats" -- the only name up to 2.3
 SlashCmdList["HARDWARECONGRATS"] = function(msg)
-    if msg == "list" then
+    if msg == "" then
+        warnIfAnnouncementsOff()
+        ns.openOptions()
+    elseif msg == "list" then
         warnIfAnnouncementsOff()
         ns.listMissed()
         -- Check if there are any players in the list
@@ -612,10 +282,7 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
             DEFAULT_CHAT_FRAME:AddMessage(playerInfo.name)
         end
     elseif msg == "reset" then
-        resetSettingsToDefault()
-        if InterfaceOptionsFrame then
-            InterfaceOptionsFrame:Hide() -- This line ensures the options panel doesn't open
-        end
+        ns.resetSettingsToDefault()
     elseif msg == "debug" then
         if debugButton:IsShown() then
             debugButton:Hide()
@@ -627,8 +294,11 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
     else
         warnIfAnnouncementsOff()
         DEFAULT_CHAT_FRAME:AddMessage(
+            L()["hccongrats options instruction"] or
+                "/hcc - Opens the options.")
+        DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats debug button"] or
-                "/hcc debug - Displays the debug button.")
+                "/hcc debug - Displays the debug buttons.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["hccongrats list instruction"] or
                 "/hcc list - Displays the players awaiting congratulations, and those you missed.")
@@ -637,11 +307,10 @@ SlashCmdList["HARDWARECONGRATS"] = function(msg)
                 "/hcc reset - Resets the addon to default options.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["Hold shift instruction"] or
-                "Hold shift to move the button.")
+                "Shift + drag to move the list of players.")
         DEFAULT_CHAT_FRAME:AddMessage(
             L()["Alt or Ctrl + click instruction"] or
-                "Alt or Ctrl + click on the button to remove the player without congratulating.")
-
+                "Right-click, Alt or Ctrl + click, or the cross: skips a player without congratulating.")
     end
 end
 

@@ -17,3 +17,5 @@ Missed.lua
 Combat.lua
 Guild.lua
 Bindings.lua
+Popup.lua
+Options.lua
